@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 ChrisVDev
+
+name: ChrisVDev Custom firmware
+
+on:
+  push:
+    branches: [custom/chrisvdev]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'chrisvdev/RadioFoundry'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out submodules
+        run: tools/checkout-submodules.sh
+      - name: Set up C-SKY
+        id: toolchain
+        uses: ./.github/actions/toolchain
+        with:
+          toolchain: csky
+      - name: Build firmware
+        env:
+          RUN: ${{ steps.toolchain.outputs.run }}
+        run: |
+          set -euo pipefail
+          $RUN make BOARD=dm32 BUILD=build/custom-ci -j2 2>&1 | tee "$RUNNER_TEMP/firmware-build.log"
+          if grep -iE '(^|[[:space:]])warning:' "$RUNNER_TEMP/firmware-build.log"; then
+            echo "::error::Firmware build produced warnings"
+            exit 1
+          fi
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(cut -d' ' -f1 build/custom-ci/version)" = "$(git rev-parse --short=8 "$GITHUB_SHA")"
+      - name: Package and verify the image
+        env:
+          RUN: ${{ steps.toolchain.outputs.run }}
+        run: |
+          set -euo pipefail
+          VERSION="custom-${GITHUB_SHA:0:8}"
+          $RUN python3 tools/release.py --board dm32 --version "$VERSION" \
+            --bin build/custom-ci/rfoundry_dm32.bin --git "$GITHUB_SHA" --out dist
+          python3 - "$VERSION" <<'PY'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import sys
+
+          root = pathlib.Path("dist")
+          manifest = json.loads((root / f"rfoundry-dm32-{sys.argv[1]}.json").read_text())
+          image = (root / manifest["image"]["file"]).read_bytes()
+          if (manifest["board"] != "dm32" or manifest["git_full"] != os.environ["GITHUB_SHA"]
+                  or manifest["codec"]["included"] is not False
+                  or manifest["image"]["sha256"] != hashlib.sha256(image).hexdigest()):
+              raise SystemExit("The firmware manifest does not match the image or commit")
+          PY
+      - name: Include license notices
+        run: |
+          set -euo pipefail
+          version=4.5.0.20241231
+          sum=33f12605e0054965996c25c1382b3e463b0af91799001f5bb8c0630f2ec8c852
+          grep -Fq "NV=$version;" tools/build-csky-toolchain.sh
+          grep -Fq "$sum" tools/build-csky-toolchain.sh
+          archive="$RUNNER_TEMP/newlib.tar.gz"
+          curl -fsSL --retry 3 "https://sourceware.org/pub/newlib/newlib-$version.tar.gz" -o "$archive"
+          echo "$sum  $archive" | sha256sum --check
+          notices="$RUNNER_TEMP/notices"
+          mkdir -p "$notices"
+          cp -a LICENSE AUTHORS CONTRIBUTORS LICENSES "$notices/"
+          cp third_party/FreeRTOS-Kernel/LICENSE.md "$notices/FreeRTOS-LICENSE.md"
+          tar -xOzf "$archive" "newlib-$version/COPYING.NEWLIB" > "$notices/COPYING.NEWLIB"
+          test "$(tools/platform_toolchain.sh hrc7000 version)" = 14.2.0
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-14.2.0/COPYING.RUNTIME" -o "$notices/GCC-COPYING.RUNTIME"
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-14.2.0/COPYING3" -o "$notices/GCC-COPYING3"
+          printf '%s  %s\n' \
+            9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74 "$notices/GCC-COPYING.RUNTIME" \
+            8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903 "$notices/GCC-COPYING3" | sha256sum --check
+          sed '/^#define/,$d' core/ui/fonts/spleen_5x8.inc > "$notices/Spleen.txt"
+          sed '/^#define/,$d' core/ui/fonts/jbmono_12x24.inc > "$notices/JetBrains-Mono.txt"
+          sed '/^#include/,$d' core/ui/cjk_font_data.c > "$notices/Noto-Sans-SC.txt"
+          tar -czf dist/THIRD_PARTY_NOTICES.tar.gz -C "$notices" .
+          (cd dist && sha256sum rfoundry-dm32-*.bin rfoundry-dm32-*.json THIRD_PARTY_NOTICES.tar.gz > SHA256SUMS && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: custom-firmware
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.repository == 'chrisvdev/RadioFoundry'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: custom-firmware
+          path: dist
+      - name: Verify and publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum --check SHA256SUMS)
+          tag="custom-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          notes="ChrisVDev Custom, based on RadioFoundry. Built from commit $GITHUB_SHA.
+
+          This image does not include the AMBE codec. Use the web installer with your own firmware build and preserve
+          or supply a supported codec. The factory update mode can erase the existing codec.
+
+          Check SHA256SUMS before installing. The accompanying notices contain the applicable licenses."
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --prerelease --title "ChrisVDev Custom ${GITHUB_SHA:0:8}" --notes "$notes" \
+            dist/rfoundry-dm32-*.bin dist/rfoundry-dm32-*.json dist/SHA256SUMS dist/THIRD_PARTY_NOTICES.tar.gz
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false

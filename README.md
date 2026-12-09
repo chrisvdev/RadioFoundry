@@ -17,6 +17,13 @@ The upstream web installer installs official RadioFoundry builds, not this custo
 requires the appropriate firmware update procedure. Preserve the radio's existing AMBE codec: it is not included in
 this repository or in an image built without the codec file.
 
+Every push to `custom/chrisvdev` builds a DM-32UV image and publishes a pre-release on this fork's
+[Releases page](https://github.com/chrisvdev/RadioFoundry/releases). These are custom builds, not official
+RadioFoundry releases. Each release includes the firmware BIN, its manifest, `SHA256SUMS` and license notices.
+Download all four files into one directory and run `sha256sum --check SHA256SUMS` there. Select the BIN under
+**Use my own firmware build** in the web installer. The BIN does not include the AMBE codec. Follow the installer's
+codec instructions: factory update mode can erase the existing codec and may require a supported stock file or backup.
+
 For contributions, start a feature or fix branch from an up-to-date `upstream/main`, not `custom/chrisvdev`.
 Review its commits and diff against the target base before opening a PR. Integrate selected upstream changes into
 the custom branch separately; branches do not automatically filter out branding.
