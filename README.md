@@ -7,6 +7,7 @@
 This is a custom firmware fork maintained by ChrisVDev, based on [RadioFoundry](https://radiofoundry.org/).
 It is not an official RadioFoundry release. The custom branch includes a different FM squelch profile and its own
 startup branding. The squelch profile has host tests but its latest adjustment has not been verified on the radio.
+**This fork's automated builds and releases are only for the Baofeng DM-32UV.**
 
 The CVD logo is derived from the [ChrisVDev favicon](https://chrisvdev.com/favicon.png), supplied by its owner
 for this fork under the MIT license. RadioFoundry's license and copyright notices remain in [LICENSE](LICENSE),
@@ -17,7 +18,7 @@ The upstream web installer installs official RadioFoundry builds, not this custo
 requires the appropriate firmware update procedure. Preserve the radio's existing AMBE codec: it is not included in
 this repository or in an image built without the codec file.
 
-Every push to `custom/chrisvdev` builds a DM-32UV image and publishes a pre-release on this fork's
+Every push to `custom/chrisvdev` builds only a DM-32UV image and publishes a pre-release on this fork's
 [Releases page](https://github.com/chrisvdev/RadioFoundry/releases). These are custom builds, not official
 RadioFoundry releases. Each release includes the firmware BIN, its manifest, `SHA256SUMS` and license notices.
 Download all four files into one directory and run `sha256sum --check SHA256SUMS` there. Select the BIN under
