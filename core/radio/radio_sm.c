@@ -431,7 +431,9 @@ uint8_t radio_sm_squelch_open_below(uint8_t level)
 	if (level > RADIO_SQUELCH_MAX) {
 		level = RADIO_SQUELCH_MAX;
 	}
-	return (uint8_t)(RADIO_SQL_OPEN_L1 - (level - 1) * RADIO_SQL_DB_PER_STEP);
+	uint8_t first = board.squelch != NULL ? board.squelch->noise_open_l1 : RADIO_SQL_OPEN_L1;
+	uint8_t step = board.squelch != NULL ? board.squelch->noise_step : RADIO_SQL_DB_PER_STEP;
+	return (uint8_t)(first - (level - 1) * step);
 }
 
 bool radio_view_wakes(const radio_view_t *v)
@@ -5397,11 +5399,14 @@ static bool dmr_strength_heard(const radio_sm_t *sm, int16_t rssi_dbm)
 	if (sq > RADIO_SQUELCH_MAX) {
 		sq = RADIO_SQUELCH_MAX;
 	}
-	int16_t above = (int16_t)((sq - 1) * RADIO_SQL_DB_PER_STEP), floor_dbm;
-	if (scan_floor(&sm->scan, &floor_dbm) && rssi_dbm <= floor_dbm + RADIO_DMR_SQL_L1_FLOOR_DB + above) {
+	int16_t first = board.squelch != NULL ? board.squelch->digital_rssi_l1_dbm : RADIO_DMR_SQL_L1_DBM;
+	uint8_t floor_first = board.squelch != NULL ? board.squelch->digital_floor_l1_db : RADIO_DMR_SQL_L1_FLOOR_DB;
+	uint8_t step = board.squelch != NULL ? board.squelch->digital_step_db : RADIO_SQL_DB_PER_STEP;
+	int16_t above = (int16_t)((sq - 1) * step), floor_dbm;
+	if (scan_floor(&sm->scan, &floor_dbm) && rssi_dbm <= floor_dbm + floor_first + above) {
 		return false;
 	}
-	return rssi_dbm > RADIO_DMR_SQL_L1_DBM + above;
+	return rssi_dbm > first + above;
 }
 #endif
 
@@ -6137,7 +6142,7 @@ static void aprs_rf_service(radio_sm_t *sm, const radio_status_t *st, uint32_t n
 			return;
 		}
 		sm->aprs_ms = now_ms - APRS_SETTLE_MS;	// the next check a slot later
-		if (st->noise < radio_sm_squelch_open_below(RADIO_SQUELCH_DEFAULT)) {
+		if (st->noise < RADIO_SQL_OPEN_L1 - (RADIO_SQUELCH_DEFAULT - 1) * RADIO_SQL_DB_PER_STEP) {
 			return;		// a carrier: wait
 		}
 		sm->aprs_rand = sm->aprs_rand * 1103515245u + 12345u;
@@ -9867,7 +9872,7 @@ static int16_t held_rssi(const radio_status_t *st, uint8_t sq, uint8_t open_belo
 // by a dB at most
 static void track_floor(radio_sm_t *sm, const radio_status_t *st, uint32_t now_ms)
 {
-	if (st->noise < RADIO_SQL_OPEN_L1 + RADIO_SQL_HYST_DB) {
+	if (st->noise < radio_sm_squelch_open_below(1) + RADIO_SQL_HYST_DB) {
 		return;
 	}
 	if (st->rssi_dbm < sm->sql_floor) {

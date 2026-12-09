@@ -7,7 +7,9 @@
 // messages with retries and acks, the station list, the digipeater and the iGate rules.
 #include <stdio.h>
 #include <string.h>
+#define board board_as_declared
 #include "board.h"
+#undef board
 #include "radio/radio_sm.h"
 #include "settings/settings.h"
 #include "aprs/aprs.h"
@@ -253,7 +255,7 @@ static const char *const power_names[] = { "L", "H" };
 // A module that is always there and always on (hal_gps_t with no hooks)
 static const hal_gps_t fake_gps = { 0 };
 
-const board_t board = {
+board_t board = {
 	.name = "fake",
 	.caps = CAP_GPS | CAP_BCAST_FM,
 	.gps = &fake_gps,
@@ -608,6 +610,30 @@ static void test_busy_channel(void)
 	hw.noise_on_aprs = 120;
 	run(20u * 1000u);	// tried again after the retry wait
 	CHECK(hw.starts == 1);
+}
+
+static void test_busy_channel_fine_squelch(void)
+{
+	static const board_squelch_t profile = {
+		.noise_open_l1 = 84, .noise_step = 3, .digital_rssi_l1_dbm = -116,
+		.digital_floor_l1_db = 2, .digital_step_db = 1,
+	};
+	board.squelch = &profile;
+	reset();
+	aprs_set_test_call("Q1TST");
+	configure(60, false);
+	hw.noise_on_aprs = 51;	// below the original APRS carrier threshold of 52
+	run(71u * 1000u);
+	aprs_view_t v;
+	aprs_get_view(&v);
+	CHECK(hw.tx_calls == 0 && v.rf_busy == 1);
+	reset();
+	aprs_set_test_call("Q1TST");
+	configure(60, false);
+	hw.noise_on_aprs = 52;	// at the original threshold: the new UI level 5 must not change carrier sense
+	run(61u * 1000u);
+	CHECK(hw.starts == 1);
+	board.squelch = NULL;
 }
 
 // On a broadcast channel the beacon's carrier sense reads the channel receiver on 144.390, not the broadcast one
@@ -2456,6 +2482,7 @@ int main(void)
 	test_tx_limit();
 	test_min_interval();
 	test_busy_channel();
+	test_busy_channel_fine_squelch();
 	test_bcast_channel();
 	test_ptt_cuts();
 #if CONFIG_DUAL_WATCH

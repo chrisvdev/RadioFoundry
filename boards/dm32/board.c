@@ -97,6 +97,14 @@ static bool hw_line(uint8_t i, uint8_t *role, char *buf, uint8_t len)
 	return true;
 }
 
+static const board_squelch_t squelch = {
+	.noise_open_l1 = 84,
+	.noise_step = 3,
+	.digital_rssi_l1_dbm = -116,
+	.digital_floor_l1_db = 2,
+	.digital_step_db = 1,
+};
+
 const board_t board = {
 	.name = "DM-32UV",
 	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_GPS ? CAP_GPS : 0) | (CONFIG_DMR ? CAP_DMR | CAP_BEEP_NOT_ON_AIR : 0) |
@@ -123,6 +131,7 @@ const board_t board = {
 	.home_key_names = home_key_names,
 	.home_key_count = sizeof(home_keys),
 	.radio = &dm32_radio,
+	.squelch = &squelch,
 	.power = &dm32_power,
 	.flash = &hrc_flash_spi0,
 #if CONFIG_DIAG

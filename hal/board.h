@@ -69,6 +69,14 @@ typedef struct {
 } board_power_band_t;
 
 typedef struct {
+	uint8_t noise_open_l1;
+	uint8_t noise_step;
+	int16_t digital_rssi_l1_dbm;
+	uint8_t digital_floor_l1_db;
+	uint8_t digital_step_db;
+} board_squelch_t;
+
+typedef struct {
 	const char *name;
 	uint32_t caps;
 	const band_t *bands;
@@ -108,6 +116,8 @@ typedef struct {
 	const char *quick_label;
 	const char *context_label;
 	const hal_radio_t *radio;
+	// Optional noise and digital scan thresholds for levels 1-9; NULL uses the core's default scale.
+	const board_squelch_t *squelch;
 	const hal_power_t *power;
 	const hal_flash_t *flash;
 	const hal_dmr_modem_t *dmr;	// NULL on FM-only radios

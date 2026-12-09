@@ -42,8 +42,8 @@
 #define RADIO_VFO_STEP_HZ	12500
 
 // Software squelch on the chip's noise reading (1 dB units, larger = more noise). Level 0 is always open.
-// Level 1..9 opens when noise < RADIO_SQL_OPEN_L1 - (level - 1) * RADIO_SQL_DB_PER_STEP, so 1 = 64 (loose) .. 9 = 40 (tight),
-// and closes once noise rises RADIO_SQL_HYST_DB above that for RADIO_SQL_CLOSE_POLLS polls in a row.
+// By default level 1..9 opens below 64 down to 40; board.squelch can supply a different scale. It closes once
+// noise rises RADIO_SQL_HYST_DB above the opening line for RADIO_SQL_CLOSE_POLLS polls in a row.
 #define RADIO_SQL_OPEN_L1	64
 #define RADIO_SQL_DB_PER_STEP	3
 #define RADIO_SQL_HYST_DB	3
@@ -65,7 +65,7 @@
 #define RADIO_SQL_FLOOR_RISE_POLLS	4
 // DMR scan: a stop also hears a carrier by its signal strength, as the squelch levels do on noise: level 1 above
 // RADIO_DMR_SQL_L1_DBM, RADIO_SQL_DB_PER_STEP more a level (5, the default, above -100 dBm). Some receivers' noise
-// reading doesn't follow a DMR signal (gotchas 17.3)
+// reading doesn't follow a DMR signal (gotchas 17.3). board.squelch can supply a different digital scan scale.
 #define RADIO_DMR_SQL_L1_DBM	(-112)
 // ... and level 1 at least this far above the floor the scan measured on the stops before (scan_floor): an uncalibrated
 // strength reading can sit above the scale with no signal at all (gotchas 17.4)
