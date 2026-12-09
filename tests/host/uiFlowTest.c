@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 ChrisVDev
 // The automated UI checks of docs/ux/usability-tests.md 2, in the host simulator:
 // - press budgets: each task flow of docs/ux/task-flows.md as a script on the reference key maps, at most its budget
 //   (impossible on a key map that should have it = failure);
@@ -1810,6 +1811,54 @@ static void crawl(const sim_geom_t *g, sim_map_t map, const char *mapname)
 	printf("# crawl [%s]: %d screens and states checked\n", mapname, screens);
 }
 
+static void splash_checks(void)
+{
+	for (int g = 0; g < sim_geom_count; g++) {
+		for (uint8_t l = 0; l < lang_count(); l++) {
+			if (!lang_built(l))
+				continue;
+			for (int full = 0; full < 2; full++) {
+				sim_reset(&sim_geoms[g], SIM_MAP_K);
+				lang_set(l);
+				const char *based = tr(TRN(BRAND_BODY_BASED_ON, "Based on RadioFoundry"));
+				if (gfx_text_width(ui_layout.tiny, based) > gfx_width() - 2)
+					based = tr_en(TRN(BRAND_BODY_BASED_ON, "Based on RadioFoundry"));
+				const char *const labels[] = {
+					"ChrisVDev Custom", based, "TESTBOARD  v123", "CALLSIGN12345678", "OPERATOR12345678",
+				};
+				ui_draw_splash("TESTBOARD", "v123", full ? labels[3] : NULL, full ? labels[4] : NULL);
+				int x, y, w, h, word_x = 0, word_y = 0, word_h = 0;
+				for (int i = 0; i < (full ? 5 : 3); i++) {
+					if (!sim_text_bounds(labels[i], &x, &y, &w, &h)) {
+						printf("FAIL splash [%s %s]: missing %s\n", sim_geoms[g].name, lang_code(l), labels[i]);
+						fails++;
+					} else if (i == 0) {
+						word_x = x;
+						word_y = y;
+						word_h = h;
+					}
+				}
+				char issues[SIM_LAYOUT_MAX][160];
+				int n = sim_layout_issues(issues, SIM_LAYOUT_MAX);
+				for (int i = 0; i < n; i++) {
+					printf("FAIL splash [%s %s]: %s\n", sim_geoms[g].name, lang_code(l), issues[i]);
+					fails++;
+				}
+				bool logo = false;
+				for (int py = 0; py < word_y + word_h; py++)
+					for (int px = 0; px < gfx_width(); px++)
+						if ((py < word_y || px < word_x) && gfx_get_pixel(px, py) == ui_col.fg)
+							logo = true;
+				if (!logo) {
+					printf("FAIL splash [%s %s]: no logo before the name\n", sim_geoms[g].name, lang_code(l));
+					fails++;
+				}
+			}
+		}
+	}
+	lang_set(LANG_ENGLISH);
+}
+
 // About (Settings > Advanced): every word readable at every display class (nothing shortened with an ellipsis, all
 // the way to the end), no status strip while idle, the strip back while transmitting
 static void about_checks(void)
@@ -1873,19 +1922,24 @@ static void about_checks(void)
 		for (uint8_t l = 0; l < lang_count(); l++) {
 			if (!lang_built(l))
 				continue;
-			bool where = false, last = false;
+			bool brand = false, upstream = false, build = false, license = false, where = false, last = false;
 			sim_reset(&sim_geoms[g], SIM_MAP_K);
 			lang_set(l);
 			if (sim_run("ok 7 up ok ok wait:200", err, sizeof err)) {
 				for (int i = 0; i < 40 && !last; i++) {
+					brand = brand || sim_run("expect:shows=ChrisVDev", err, sizeof err);
+					upstream = upstream || sim_run("expect:shows=RadioFoundry", err, sizeof err);
+					build = build || sim_run("expect:shows=host", err, sizeof err);
+					license = license || sim_run("expect:shows=MIT", err, sizeof err);
 					where = where || sim_run("expect:shows=github.com/radiofoundry", err, sizeof err);
 					last = sim_run("expect:shows=DVSI", err, sizeof err);
 					sim_run("down", err, sizeof err);
 				}
 			}
-			if (!where || !last) {
+			if (!brand || !upstream || !build || !license || !where || !last) {
 				printf("FAIL about [%s %s]: %s not shown\n", gn, lang_code(l), !where ? "the contributors line" :
-					"the last line");
+					!last ? "the last line" : !brand ? "the fork name" : !upstream ? "RadioFoundry" :
+					!build ? "the build" : "the license");
 				fails++;
 			}
 		}
@@ -2485,6 +2539,7 @@ int main(void)
 	for (size_t i = 0; i < sizeof flows_s / sizeof flows_s[0]; i++)
 		run_flow(&flows_s[i], sim_geom_find("128x64"), SIM_MAP_S, "S side keys");
 	printf("# %d flows run\n", flows_run);
+	splash_checks();
 	about_checks();
 	call_screen_checks();
 #if CONFIG_DMR_TRUNK

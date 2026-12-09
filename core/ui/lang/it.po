@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 ChrisVDev
 #
 # The radio's strings in Italiano (it; docs/dev/translating.md). Kept in step with the source by
 # tools/i18n.py --sync: translate the empty msgstr lines; an empty one shows the English.
@@ -3207,6 +3208,11 @@ msgctxt "ABOUT_BODY_FIRMWARE"
 msgid "Firmware: "
 msgstr "Firmware: "
 
+#: core/ui/ui_menus.c core/ui/ui_screens.c
+msgctxt "BRAND_BODY_BASED_ON"
+msgid "Based on RadioFoundry"
+msgstr "Basato su RadioFoundry"
+
 #: core/ui/ui_menus.c
 msgctxt "ABOUT_BODY_RELEASE"
 msgid "Release: "
@@ -3226,11 +3232,6 @@ msgstr "Data: "
 msgctxt "ABOUT_BODY_LICENSE"
 msgid "License: "
 msgstr "Licenza: "
-
-#: core/ui/ui_menus.c
-msgctxt "ABOUT_BODY_MAINTAINERS"
-msgid "Maintainers:"
-msgstr "Manutentori:"
 
 #: core/ui/ui_menus.c
 msgctxt "ABOUT_BODY_MAINTAINER"

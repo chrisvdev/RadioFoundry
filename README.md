@@ -1,4 +1,27 @@
-# RadioFoundry
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The RadioFoundry Authors -->
+<!-- Copyright (c) 2026 ChrisVDev -->
+
+# ChrisVDev Custom
+
+This is a custom firmware fork maintained by ChrisVDev, based on [RadioFoundry](https://radiofoundry.org/).
+It is not an official RadioFoundry release. The custom branch includes a different FM squelch profile and its own
+startup branding. The squelch profile has host tests but its latest adjustment has not been verified on the radio.
+
+The CVD logo is derived from the [ChrisVDev favicon](https://chrisvdev.com/favicon.png), supplied by its owner
+for this fork under the MIT license. RadioFoundry's license and copyright notices remain in [LICENSE](LICENSE),
+[AUTHORS](AUTHORS), [CONTRIBUTORS](CONTRIBUTORS), and the firmware's About page. Distribute the license and
+applicable third-party notices with firmware images, as described in [FORKING.md](FORKING.md).
+
+The upstream web installer installs official RadioFoundry builds, not this custom build. Installing a local build
+requires the appropriate firmware update procedure. Preserve the radio's existing AMBE codec: it is not included in
+this repository or in an image built without the codec file.
+
+For contributions, start a feature or fix branch from an up-to-date `upstream/main`, not `custom/chrisvdev`.
+Review its commits and diff against the target base before opening a PR. Integrate selected upstream changes into
+the custom branch separately; branches do not automatically filter out branding.
+
+## About RadioFoundry
 
 **English** · [简体中文](README.zh.md)
 
