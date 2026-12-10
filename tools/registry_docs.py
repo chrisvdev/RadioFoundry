@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 ChrisVDev
 """The docs blocks generated from the board registry (tools/boards.py docs), and the radio survey's rows.
 
 A generated block sits between two markers and is rewritten whole:
@@ -34,6 +35,7 @@ import subprocess
 
 REPO_URL = "https://github.com/radiofoundry/radiofoundry"
 SURVEY = "docs/spec/radios.md"
+RADIOS_README = "README.upstream.md"
 SURVEY_HEADING = "Summary table"
 PORT_COLUMN = "Port"
 BEGIN = "<!-- generated: tools/boards.py docs %s; edit %s -->"
@@ -371,7 +373,7 @@ def checked_on_radio(root, boards):
 
 # file, block, source the marker names, generator(root, boards, rows)[, marker style (MARKERS), default html]
 BLOCKS = (
-    ("README.md", "radios", "boards/*/board.toml [status] and docs/spec/radios.md",
+    (RADIOS_README, "radios", "boards/*/board.toml [status] and docs/spec/radios.md",
      lambda root, boards, rows: readme_radios(root, boards, rows)),
     ("docs/user/23-radios.md", "radios", "boards/*/board.toml [status]",
      lambda root, boards, rows: manual_radios(boards, rows)),
@@ -471,20 +473,30 @@ def readme_claims(text):
 
 
 def floor(root, ref, new_readme=None):
-    """Problems: a radio the README at ref lists that the README now lists lower, or not at all."""
-    r = subprocess.run(["git", "show", "%s:README.md" % ref], cwd=root, capture_output=True, text=True)
+    """Problems: a radio the upstream README at ref lists lower now, or no longer lists."""
+    tree = subprocess.run(["git", "ls-tree", "--name-only", ref, "--", RADIOS_README, "README.md"],
+                          cwd=root, capture_output=True, text=True)
+    if tree.returncode:
+        raise DocsError("git ls-tree %s: %s" % (ref, tree.stderr.strip()))
+    paths = tree.stdout.splitlines()
+    old_path = RADIOS_README if RADIOS_README in paths else "README.md"
+    if old_path not in paths:
+        raise DocsError("%s: no radio status README" % ref)
+    r = subprocess.run(["git", "show", "%s:%s" % (ref, old_path)], cwd=root, capture_output=True, text=True)
     if r.returncode:
-        raise DocsError("git show %s:README.md: %s" % (ref, r.stderr.strip()))
+        raise DocsError("git show %s:%s: %s" % (ref, old_path, r.stderr.strip()))
     old = readme_claims(r.stdout)
     now = readme_claims(new_readme if new_readme is not None else
-                        open(os.path.join(root, "README.md"), encoding="utf-8").read())
+                        open(os.path.join(root, RADIOS_README), encoding="utf-8").read())
+    if not old or not now:
+        raise DocsError("radio status table missing from %s:%s or %s" % (ref, old_path, RADIOS_README))
     problems = []
     for code, (st, marks) in old.items():
         if code not in now:
-            problems.append("README.md: %s is listed at %s but not now" % (code, ref))
+            problems.append("%s: %s is listed at %s but not now" % (RADIOS_README, code, ref))
             continue
         nst, nmarks = now[code]
         if nst < st or any(n < o for n, o in zip(nmarks, marks)):
-            problems.append("README.md: %s reads lower than at %s (status %d -> %d, marks %s -> %s)"
-                            % (code, ref, st, nst, marks, nmarks))
+            problems.append("%s: %s reads lower than at %s (status %d -> %d, marks %s -> %s)"
+                            % (RADIOS_README, code, ref, st, nst, marks, nmarks))
     return problems

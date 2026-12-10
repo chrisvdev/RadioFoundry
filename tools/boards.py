@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 ChrisVDev
 """The board registry: one place for every fact about a radio that isn't the build itself (issue #106).
 
 Sources, each fact in one of them:
@@ -2174,6 +2175,22 @@ def self_test():
         ok(claims(old % ("◐", "In progress (#1)"))["AB-100"][1] < top["AB-100"][1]
            and claims(old % ("●", "Planned"))["CD-9"][0] < top["CD-9"][0],
            "readme_claims: a lower mark and a lower status rank lower")
+        from types import SimpleNamespace
+        def floor_at(path, baseline, current):
+            responses = [SimpleNamespace(returncode=0, stdout=path + "\n", stderr=""),
+                         SimpleNamespace(returncode=0, stdout=baseline, stderr="")]
+            with patch.object(registry_docs.subprocess, "run", side_effect=responses) as run:
+                result = registry_docs.floor(tmps, "ref", current)
+                return result, run.call_args_list[1].args[0][-1]
+        for path in ("README.md", registry_docs.RADIOS_README):
+            result, shown = floor_at(path, old % ("●", "In progress (#1)"), old % ("◐", "In progress (#1)"))
+            ok(len(result) == 1 and shown == "ref:" + path,
+               "floor: reads %s and catches a lowered mark" % path)
+        try:
+            floor_at("README.md", old % ("●", "In progress (#1)"), "# No radio table\n")
+            ok(False, "floor: rejects a missing current table")
+        except registry_docs.DocsError:
+            ok(True, "floor: rejects a missing current table")
     finally:
         shutil.rmtree(tmps)
 
@@ -2426,7 +2443,7 @@ def main(argv=None):
             boards = load()
             problems = registry_docs.docs(ROOT, boards, check=a.check)
             if a.floor:
-                new = registry_docs.generate(ROOT, boards)[0]["README.md"]
+                new = registry_docs.generate(ROOT, boards)[0][registry_docs.RADIOS_README]
                 problems += registry_docs.floor(ROOT, a.floor, new)
             for p in problems:
                 print("boards: %s" % p, file=sys.stderr)

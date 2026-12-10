@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 ChrisVDev -->
 <!-- Copyright (c) 2026 The RadioFoundry Authors -->
 
 # RadioFoundry
 
-[English](README.md) · **简体中文**
+[English](README.upstream.md) · **简体中文**
 
 中文网站与中文固件由 BG2LNY 贡献。
 
@@ -195,7 +196,7 @@ RadioFoundry 建立在社区多年来开放这些电台的努力之上。那些�
 - Cort Buffington N0MJS 与 HBlink 的贡献者，推动开放的 DMR 网络。
 - Hannes Matuschek DM3MAT 与 qdmr 的贡献者；qdmr 可与 RadioFoundry 电台配合使用。
 
-完整的机型与项目名称见[英文版致谢](README.md#acknowledgements)。
+完整的机型与项目名称见[英文版致谢](README.upstream.md#acknowledgements)。
 
 ## 贡献
 

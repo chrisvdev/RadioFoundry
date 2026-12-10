@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 ChrisVDev
 #
 # The user manual (docs/dev/release.md): check the doc links, build the PDF from docs/user with pandoc and typst,
 # and on a v* tag attach it to the GitHub release (created when missing). Independent of the firmware build. Pull
@@ -13,6 +14,8 @@ on:
     paths:
       - "docs/**"
       - "README.md"
+      - "README.en.md"
+      - "README.upstream.md"
       - "tools/build_manual.sh"
       - "tools/manual/**"
       - "tools/check_doc_links.py"

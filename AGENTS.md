@@ -1,4 +1,5 @@
 <!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 ChrisVDev -->
 
 # Notes for coding agents
 
@@ -78,7 +79,7 @@ as skipped when it's missing.
 
 ## Where things are
 
-The source tree is in [README.md, Layout](README.md#layout). The layers and the core's directories are in
+The source tree is in [README.upstream.md, Layout](README.upstream.md#layout). The layers and the core's directories are in
 [docs/dev/architecture.md](docs/dev/architecture.md).
 
 ## How to work here
