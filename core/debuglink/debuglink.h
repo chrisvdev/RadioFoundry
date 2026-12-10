@@ -64,7 +64,8 @@ void debuglink_start(void);
 	X(P25_TRUNK, 37, "p25_trunk")	/* a trunked P25 channel's follower: system, channels, call followed, counters (the same file) */ \
 	X(NXDN, 38, "nxdn")		/* NXDN on the channel: the call, settings, the provider's fit, engine counters (debuglink_view_nxdn.c) */ \
 	X(POWER, 39, "power")		/* the power levels' drives and the DMR PA key-up (were in DL_VIEW_CORE until view version 6) */ \
-	X(DMRIP, 40, "dmrip")		/* the debug link over the air: its counters and the detour (debuglink_dmrip.c) */
+	X(DMRIP, 40, "dmrip")		/* the debug link over the air: its counters and the detour (debuglink_dmrip.c) */ \
+	X(SENSORS, 41, "sensors")	/* the temperature sensors and the fan (core/app/temp.c) */
 
 typedef enum {
 #define DL_VIEW_ID(id, n, name)	DL_VIEW_##id = (n),
@@ -77,7 +78,7 @@ enum { DL_VIEW_COUNT = 0 DL_VIEW_TABLE(DL_VIEW_ONE) };
 #define DL_VIEW_IN_RANGE(id, n, name)	_Static_assert((n) < DL_VIEW_COUNT, "view section " name ": a gap in the numbers");
 DL_VIEW_TABLE(DL_VIEW_IN_RANGE)
 #undef DL_VIEW_IN_RANGE
-#define DL_VIEW_VERSION		6	// bumped when a key changes meaning or goes away (new keys don't bump it)
+#define DL_VIEW_VERSION		7	// bumped when a key changes meaning or goes away (new keys don't bump it)
 
 // Render one section of v into t. Every section starts with "section=<name>"
 void debuglink_view_section(uint8_t section, const radio_view_t *v, dl_text_t *t);
@@ -153,7 +154,7 @@ static inline bool debuglink_is_feature_op(uint8_t op)
 	       op == DL_OP_PA_SWEEP || op == DL_OP_PA_KEYRUN || op == DL_OP_VOICE_CAPTURE ||
 	       op == DL_OP_P25 || op == DL_OP_NXDN;
 }
-// VERSION's codec= (hal_vocoder_id; the name the host tests use)
+// VERSION's codec= for a vocoder (hal_vocoder_id; the name the host tests use); the board's is board_codec_id()
 static inline const char *debuglink_codec_id(const hal_vocoder_t *v)
 {
 	return hal_vocoder_id(v);

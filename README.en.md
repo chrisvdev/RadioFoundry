@@ -59,7 +59,8 @@ This fork keeps its customization separate; its experimental changes are not pro
 
 ## Credits and license
 
-Based on RadioFoundry, MIT licensed. [LICENSE](LICENSE), [AUTHORS](AUTHORS), [CONTRIBUTORS](CONTRIBUTORS), and
+Based on RadioFoundry, mostly MIT licensed; see the [original README](README.upstream.md#clean-room-and-licensing)
+for the licensed exceptions. [LICENSE](LICENSE), [AUTHORS](AUTHORS), [CONTRIBUTORS](CONTRIBUTORS), and
 third-party notices are retained. Each release includes the notices applicable to the image. The CVD logo is derived
 from the [ChrisVDev favicon](https://chrisvdev.com/favicon.png), supplied by its owner under the MIT license. See
 [FORKING.md](FORKING.md) when redistributing the code or firmware.

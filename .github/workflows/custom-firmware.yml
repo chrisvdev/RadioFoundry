@@ -116,6 +116,9 @@ jobs:
           tag="custom-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           notes="ChrisVDev Custom, based on RadioFoundry. Built from commit $GITHUB_SHA.
 
+          This integration has not been tested on a radio. After updating from an older custom release,
+          enable adaptive squelch again if needed and check the Bluetooth setting.
+
           This image does not include the AMBE codec. Use the web installer with your own firmware build and preserve
           or supply a supported codec. The factory update mode can erase the existing codec.
 

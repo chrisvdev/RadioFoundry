@@ -6,6 +6,7 @@
 #include <string.h>
 #include "config.h"
 #include "board.h"
+#include "app/temp.h"
 #include "hal_time.h"
 #include "debuglink/debuglink.h"
 #include "hostlink/hostlink.h"
@@ -76,7 +77,7 @@ static const char *deny_key(uint8_t d)
 					     "no_dmr", "busy", "no_repeater", "rejected", "hotspot", "no_id", "inhibit",
 					     "battery", "am", "bcast", "sfr_rpt", "hwopt", "refused", "ceased", "bench",
 					     "trunk", "air_no_tx", "aes_key", "aes_wait", "not_dmr",
-					     "data_encrypted" };
+					     "data_encrypted", "modem_fault", "modem_version" };
 	return d < sizeof(names) / sizeof(names[0]) ? names[d] : "?";
 }
 
@@ -103,7 +104,8 @@ static void core_section(const radio_view_t *v, dl_text_t *t)
 			l.block ? "block" : l.n != 0 ? "list" : "off", l.n, (unsigned)l.refused, (unsigned)l.last_hz);
 	}
 	dl_text(t, "mode=%s\n", mode_key(v->ch.mode));
-	dl_text(t, "am=%u\nbcast=%u\nbcast_fault=%u\nbcast_khz=%u\n", v->am, v->bcast, v->bcast_fault, (unsigned)v->bcast_khz);
+	dl_text(t, "am=%u\nam_fault=%u\nbcast=%u\nbcast_fault=%u\nbcast_khz=%u\n", v->am, v->am_fault, v->bcast, v->bcast_fault,
+		(unsigned)v->bcast_khz);
 	dl_text(t, "vfo=%u\nvfo_index=%u\n", v->vfo, v->vfo_index);
 #if CONFIG_SATELLITE_TLE
 	radio_satellite_view_t satellite;
@@ -137,23 +139,12 @@ static void core_section(const radio_view_t *v, dl_text_t *t)
 	dl_text(t, "split=%u\nsplit_ok=%u\n", v->split, v->split_ok);	// radio-features.md 6.3
 	dl_text(t, "squelch=%u\nmonitor=%u\ntone_ok=%u\n", v->squelch, v->monitor, v->tone_ok);
 	dl_text(t, "rssi_dbm=%d\nnoise=%u\nsql_close=%u\n", v->rssi_dbm, v->noise, v->sql_close);
-	if (!radio_diag_fm_squelch(v)) {
-		dl_text(t, "sql_open_below=unavailable\n");
-#if CONFIG_ADAPTIVE_SQL
-	} else if (v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE) {
-		dl_text(t, "sql_open_below=adaptive\n");
-#endif
-	} else if (v->squelch == 0) {
-		dl_text(t, "sql_open_below=always\n");
-	} else {
-		dl_text(t, "sql_open_below=%u\n", radio_squelch_board_open_below(v->squelch, board.squelch));
+	// The second receiver's last status (hal_rx2.h): all 0 on a radio with one receiver
+	rx2_status_t r2 = { 0 };
+	if (board.rx2 != NULL) {
+		board.rx2->status(&r2);
 	}
-#if CONFIG_ADAPTIVE_SQL
-	dl_text(t, "sql_mode=%s\n", v->scan != 0 ? "fixed" : !radio_diag_fm_squelch(v) ? "unavailable" :
-		v->adaptive_sql == RADIO_ADAPTIVE_SQL_WAITING ? "waiting" :
-		v->adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING ? "learning" :
-		v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE ? "adaptive" : "fixed");
-#endif
+	dl_text(t, "rx2.active=%u\n", r2.active);
 	dl_text(t, "tx_elapsed_ms=%u\ntot_s=%u\n", (unsigned)v->tx_elapsed_ms, v->tot_s);
 	dl_text(t, "last_rx_ms=%u\nlast_tx_ms=%u\ntx_auto=%u\nwakes=%u\n", (unsigned)v->last_rx_ms,
 		(unsigned)v->last_tx_ms, v->tx_auto, radio_view_wakes(v));
@@ -227,11 +218,29 @@ static void channel_section(const radio_view_t *v, dl_text_t *t)
 	// DMR call's source. A HIL test sees a call on that channel here: the main receiver never goes there
 	rx2_status_t r2;
 	memset(&r2, 0, sizeof(r2));
-	if (v->rx2 && board.rx2 != NULL) {
+	if (board.rx2 != NULL) {
 		board.rx2->status(&r2);
 	}
-	dl_text(t, "rx2.active=%u\nrx2.src=%u\n", r2.tuned && r2.active, (unsigned)r2.src);
+	dl_text(t, "rx2.active=%u\nrx2.src=%u\n", v->rx2 && r2.tuned && r2.active,
+		(unsigned)(v->rx2 ? r2.src : 0));
+	dl_text(t, "rx2.up=%u\nrx2.tuned=%u\nrx2.heard=%u\nrx2.dmr=%u\nrx2.sense=%u\nrx2.rssi_dbm=%d\n", r2.up,
+		r2.tuned, r2.heard, r2.dmr, r2.sense, r2.rssi_dbm);
+	if (!radio_diag_fm_squelch(v)) {
+		dl_text(t, "sql_open_below=unavailable\n");
 #if CONFIG_ADAPTIVE_SQL
+	} else if (v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE) {
+		dl_text(t, "sql_open_below=adaptive\n");
+#endif
+	} else if (v->squelch == 0) {
+		dl_text(t, "sql_open_below=always\n");
+	} else {
+		dl_text(t, "sql_open_below=%u\n", radio_squelch_board_open_below(v->squelch, board.squelch));
+	}
+#if CONFIG_ADAPTIVE_SQL
+	dl_text(t, "sql_mode=%s\n", v->scan != 0 ? "fixed" : !radio_diag_fm_squelch(v) ? "unavailable" :
+		v->adaptive_sql == RADIO_ADAPTIVE_SQL_WAITING ? "waiting" :
+		v->adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING ? "learning" :
+		v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE ? "adaptive" : "fixed");
 	bool valid = radio_diag_fm_squelch(v) && v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE;
 	dl_text(t, "sql_floor_valid=%u\n", valid);
 	if (valid) {
@@ -475,6 +484,19 @@ static void link_section(dl_text_t *t)
 		}
 	}
 	dl_text(t, "input.enc_deferred=%u\n", (unsigned)deferred);
+	hal_hand_mic_stats_t hm;
+	if (input_hand_mic_stats(&hm)) {
+		dl_text(t, "input.hmic_present=%u\ninput.hmic_ptt=%u\ninput.hmic_key=%u\n", (unsigned)hm.present,
+			(unsigned)hm.ptt, (unsigned)hm.key);
+		dl_text(t, "input.hmic_frames=%u\ninput.hmic_errors=%u\n", (unsigned)hm.frames, (unsigned)hm.errors);
+	}
+	hal_bt_stats_t bt;
+	if (CONFIG_BT_PTT && input_bt_stats(&bt)) {	// the test first: a build without the lines, LTO or not
+		dl_text(t, "input.bt_present=%u\ninput.bt_ptt=%u\ninput.bt_key=%u\ninput.bt_keys=%u\n", (unsigned)bt.present,
+			(unsigned)bt.ptt, (unsigned)bt.key, (unsigned)bt.keys);
+		dl_text(t, "input.bt_lines=%u\ninput.bt_errors=%u\ninput.bt_links=%u\n", (unsigned)bt.lines,
+			(unsigned)bt.errors, (unsigned)bt.links);
+	}
 	dl_text(t, "input.long_ms=%u\ninput.ptt_downs=%u\n", (unsigned)input_long_ms(), (unsigned)input_ptt_downs());
 	if (board.system != NULL && board.system->irq_unhandled != NULL) {
 		// Interrupts with no handler, each masked for good by the platform's fallback: any count here is a bug
@@ -606,6 +628,38 @@ static void cps_section(dl_text_t *t)
 	cps_fast_get_stats(&f);
 	dl_text(t, "cpsf.state=%u\ncpsf.read=%u\ncpsf.written=%u\ncpsf.commits=%u\ncpsf.refused=%u\n", f.state,
 		(unsigned)f.blocks_read, (unsigned)f.blocks_written, (unsigned)f.commits, (unsigned)f.refused);
+#endif
+}
+
+// The temperature sensors and the fan (docs/spec/temperature.md): each sensor's kind, output in mV and temperature in
+// 0.1 degree C, "-" where the board has none
+static void sensors_section(dl_text_t *t)
+{
+#if !RFOUNDRY_TEMP
+	dl_text(t, "sensor.count=0\nfan.on=-\n");	// not read in this build
+#else
+	static const char *const kinds[] = { "?", "pa", "board", "mcu", "battery" };
+	const hal_temp_t *h = board.temp;
+	dl_text(t, "sensor.count=%u\n", h != NULL ? h->count : 0u);
+	temp_reading_t r;
+	for (uint8_t i = 0; temp_read(h, i, &r); i++) {
+		dl_text(t, "sensor.%u.kind=%s\n", i, r.kind < 5 ? kinds[r.kind] : "?");
+		if (r.has_mv) {
+			dl_text(t, "sensor.%u.mv=%u\n", i, r.mv);
+		} else {
+			dl_text(t, "sensor.%u.mv=-\n", i);
+		}
+		if (r.has_dc) {
+			dl_text(t, "sensor.%u.dc=%d\n", i, r.dc);
+		} else {
+			dl_text(t, "sensor.%u.dc=-\n", i);
+		}
+	}
+	if (h != NULL && h->fan_on != NULL) {
+		dl_text(t, "fan.on=%u\n", h->fan_on() ? 1u : 0u);
+	} else {
+		dl_text(t, "fan.on=-\n");
+	}
 #endif
 }
 
@@ -765,6 +819,9 @@ void debuglink_view_section(uint8_t section, const radio_view_t *v, dl_text_t *t
 		break;
 	case DL_VIEW_AUDIO:
 		debuglink_view_audio(t);
+		break;
+	case DL_VIEW_SENSORS:
+		sensors_section(t);
 		break;
 	case DL_VIEW_T3:
 		debuglink_view_t3(v, t);

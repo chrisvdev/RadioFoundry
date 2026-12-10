@@ -61,7 +61,8 @@ propuestas aceptadas por RadioFoundry.
 
 ## Créditos y licencia
 
-Basado en RadioFoundry, con licencia MIT. Se conservan [LICENSE](LICENSE), [AUTHORS](AUTHORS),
+Basado en RadioFoundry, mayormente con licencia MIT; el [README original](README.upstream.md#clean-room-and-licensing)
+explica las excepciones. Se conservan [LICENSE](LICENSE), [AUTHORS](AUTHORS),
 [CONTRIBUTORS](CONTRIBUTORS) y los avisos de terceros. Cada release incluye los avisos aplicables a la imagen.
 El logo CVD deriva del [favicon de ChrisVDev](https://chrisvdev.com/favicon.png), aportado por su propietario bajo
 licencia MIT. Consultá [FORKING.md](FORKING.md) para redistribuir el código o el firmware.

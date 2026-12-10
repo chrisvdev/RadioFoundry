@@ -13,8 +13,14 @@ static const band_t bands[] = {
 	{ .lo_hz = 400000000, .hi_hz = 499999999 },
 };
 static const char *const names[] = { "Low", "Medium", "High", "Turbo" };
+static void rx2_status(rx2_status_t *s)
+{
+	*s = (rx2_status_t){ .up = true, .tuned = true, .active = true, .heard = true, .dmr = true,
+			     .sense = true, .rssi_dbm = -127, .src = UINT32_MAX };
+}
+static const hal_rx2_t rx2 = { .status = rx2_status };
 const board_t board = { .squelch = &profile, .bands = bands, .band_count = 3,
-	.power_names = names, .power_count = 4 };
+	.power_names = names, .power_count = 4, .rx2 = &rx2 };
 
 void tx_limit_get(tx_limit_info_t *info, uint32_t *hz, uint8_t cap)
 {
@@ -42,8 +48,15 @@ static void check_view(radio_view_t *v, const char *expected)
 	core_section(v, &t);
 	text[t.len] = '\0';
 	CHECK(!t.full);
-	CHECK(strstr(text, expected) != NULL);
 	CHECK(strstr(text, "serial=") != NULL);
+	CHECK(strstr(text, "rx2.active=1\n") != NULL);
+	dl_text_init(&t, text, DL_REPLY_MAX - 6u - 16u);
+	channel_section(v, &t);
+	text[t.len] = '\0';
+	CHECK(!t.full);
+	CHECK(strstr(text, "rx2.sense=1\n") != NULL);
+	CHECK(strstr(text, "rx2.rssi_dbm=-127\n") != NULL);
+	CHECK(strstr(text, expected) != NULL);
 }
 
 int main(void)

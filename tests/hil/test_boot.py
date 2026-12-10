@@ -63,8 +63,8 @@ def test_view_sections(radio):
     v = radio.view()
     for k in ("view", "state", "rx_hz", "ch.name", "dmr.built", "hostlink", "ui.screen", "input.idle_ms"):
         assert k in v, k
-    # View 6: the power keys moved from the core section to power (debuglink.md 3.7)
-    assert v["view"] == "6"
+    # View 7: squelch diagnostics moved from core to channel (debuglink.md 3.7).
+    assert v["view"] == "7"
     # The core section fits one reply: a cut one drops its last keys (hotspot, hs_power, serial) without an error
     core = radio.core()
     assert core.get("truncated") != "1" and "serial" in core, core
@@ -72,15 +72,16 @@ def test_view_sections(radio):
 
 @pytest.mark.feature("debuglink")
 def test_squelch_diagnostics_view(radio):
-    """Check the current threshold in the core view."""
+    """Check the current threshold in the channel view."""
     core = radio.core()
-    value = core["sql_open_below"]
+    channel = radio.view(["channel"])
+    value = channel["sql_open_below"]
     assert core.get("truncated") != "1" and "serial" in core, core
     if value != "unavailable":
         assert core["mode"] == "fm" and core["state"] in ("idle", "rx"), core
         assert core["am"] == core["bcast"] == core["hotspot"] == "0", core
         if value == "adaptive":
-            assert core.get("sql_mode") == "adaptive", core
+            assert channel.get("sql_mode") == "adaptive", channel
         elif as_int(core["squelch"]) == 0:
             assert value == "always", core
         else:
@@ -91,13 +92,12 @@ def test_squelch_diagnostics_view(radio):
 @pytest.mark.needs_switch("ADAPTIVE_SQL")
 def test_adaptive_squelch_view(radio):
     """Read the adaptive state without changing the radio or transmitting."""
-    core = radio.core()
-    if "sql_mode" not in core:
-        skip("not_built", "firmware without adaptive squelch diagnostics")
-    assert core["sql_mode"] in ("fixed", "waiting", "learning", "adaptive", "unavailable"), core
-    if core["sql_mode"] == "adaptive":
-        assert core["sql_open_below"] == "adaptive", core
     channel = radio.view(["channel"])
+    if "sql_mode" not in channel:
+        skip("not_built", "firmware without adaptive squelch diagnostics")
+    assert channel["sql_mode"] in ("fixed", "waiting", "learning", "adaptive", "unavailable"), channel
+    if channel["sql_mode"] == "adaptive":
+        assert channel["sql_open_below"] == "adaptive", channel
     assert channel.get("truncated") != "1", channel
     assert channel["sql_floor_valid"] in ("0", "1"), channel
     if channel["sql_floor_valid"] == "1":
