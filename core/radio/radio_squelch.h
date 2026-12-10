@@ -7,7 +7,9 @@
 #define RADIO_SQUELCH_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+#include "board.h"
 
 #define RADIO_SQUELCH_DEFAULT	5
 #define RADIO_SQUELCH_MAX	9
@@ -48,6 +50,13 @@ static inline uint8_t radio_squelch_open_below_for(uint8_t level, uint8_t first,
 		level = RADIO_SQUELCH_MAX;
 	}
 	return (uint8_t)(first - (level - 1) * step);
+}
+
+static inline uint8_t radio_squelch_board_open_below(uint8_t level, const board_squelch_t *profile)
+{
+	uint8_t first = profile != NULL ? profile->noise_open_l1 : RADIO_SQL_OPEN_L1;
+	uint8_t step = profile != NULL ? profile->noise_step : RADIO_SQL_DB_PER_STEP;
+	return radio_squelch_open_below_for(level, first, step);
 }
 
 static inline uint8_t radio_squelch_open_below(uint8_t level)

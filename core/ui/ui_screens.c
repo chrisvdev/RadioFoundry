@@ -14,6 +14,10 @@
 #include "cjk_font.h"	// CJK_FONT_H: the line height a CJK language needs (CONFIG_LANG_ZH)
 #include "config.h"
 #include "codeplug/codeplug_modes.h"	// channel kinds: the mode word
+#if CONFIG_DIAG
+#include "radio/radio_diag.h"
+#include "radio/radio_squelch.h"
+#endif
 #if CONFIG_DMR_TRUNK
 #include "dmr/trunk/t3_ms.h"	// the engine's states, for the trunked status words
 #endif
@@ -588,6 +592,17 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 			}
 		}
 	}
+#endif
+#if CONFIG_ADAPTIVE_SQL
+	if (v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && v->ch.mode == RADIO_MODE_FM &&
+	    !v->am && !v->bcast && !v->hotspot && !v->monitor && v->squelch != 0 &&
+	    !v->aprs_tx && v->scan == 0 && !s->scanning &&
+	    (v->state == RS_IDLE || v->state == RS_RX || v->state == RS_TX_DENIED)
+#if CONFIG_DUAL_WATCH
+	    && !s->dual.on
+#endif
+	    && strip_fits(f, lx, rx, "SA"))
+		lx = gfx_text(f, lx + f->w, ty, "SA", sfg);
 #endif
 	if (!titled)
 		return L->strip_h;
@@ -3952,6 +3967,48 @@ void ui_draw_diag(const radio_view_t *v, uint32_t keys, int32_t enc_total, uint8
 	gfx_text(f, 0, y, buf, ui_col.fg);
 	y += f->h;
 
+	sb_init(&b, buf, sizeof buf);
+	if (!radio_diag_fm_squelch(v)) {
+		sb_str(&b, TR(DIAG_SQL_UNAVAILABLE, "SQL unavailable"));
+#if CONFIG_ADAPTIVE_SQL
+	} else if (v->adaptive_sql == RADIO_ADAPTIVE_SQL_WAITING) {
+		sb_str(&b, TR(DIAG_SQL_WAITING, "SQL waiting"));
+	} else if (v->adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING) {
+		sb_str(&b, TR(DIAG_SQL_LEARNING, "SQL learning"));
+	} else if (v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE) {
+		sb_str(&b, TR(DIAG_SQL_ADAPTIVE, "SQL adaptive"));
+#endif
+	} else {
+		sb_str(&b, TR(DIAG_SQL_LABEL, "SQL"));
+		sb_chr(&b, ' ');
+		sb_u32(&b, v->squelch, 1);
+		if (v->squelch == 0) {
+			sb_chr(&b, ' ');
+			sb_str(&b, TR(DIAG_SQL_ALWAYS_OPEN, "always open"));
+		} else {
+			sb_str(&b, " nz<");
+			sb_u32(&b, radio_squelch_board_open_below(v->squelch, board.squelch), 1);
+		}
+	}
+	gfx_text(f, 0, y, buf, ui_col.fg);
+	y += f->h;
+
+#if CONFIG_ADAPTIVE_SQL
+	if (radio_diag_fm_squelch(v) && v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE) {
+		sb_init(&b, buf, sizeof buf);
+		sb_str(&b, "R ");
+		if (v->adaptive_rssi_floor < 0)
+			sb_chr(&b, '-');
+		sb_u32(&b, v->adaptive_rssi_floor < 0 ? (uint32_t)-(int32_t)v->adaptive_rssi_floor :
+			(uint32_t)v->adaptive_rssi_floor, 1);
+		sb_str(&b, " N ");
+		sb_u32(&b, v->adaptive_noise_floor, 1);
+		sb_str(&b, " B ");
+		sb_u32(&b, v->adaptive_bucket, 1);
+		gfx_text(f, 0, y, buf, ui_col.fg);
+		y += f->h;
+	}
+#endif
 	diag_lines_per_page = 0;
 	for (uint8_t i = first_line; board.diag_line != NULL && y + f->h <= gfx_height() - f->h; i++) {
 		diag_lines_per_page++;

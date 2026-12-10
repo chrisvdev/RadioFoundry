@@ -1,4 +1,5 @@
 <!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 ChrisVDev -->
 
 # Everyday radio features
 
@@ -312,6 +313,41 @@ Level 0 is always open. For levels 1-9 the default noise opening thresholds are 
 reading must be strictly below the threshold. `board.squelch` can replace those thresholds with a board-specific first
 value and step. The same scale applies to AM and broadcast FM scan
 ([airband-and-broadcast.md](airband-and-broadcast.md)); APRS carrier sense retains the default level 5 threshold.
+
+The diagnostics page and debug link show the selected level's FM opening threshold when a current main-receiver
+reading is available. Level 0 is marked always open instead of showing the internal sentinel. A retune, transmission,
+scan, receiver sleep or another mode can leave the reading unavailable until a new FM poll. This threshold describes
+carrier opening only: RX tone, monitor, hysteresis and close timing also affect the audio.
+
+With `CONFIG_ADAPTIVE_SQL`, the independent persistent adaptive FM setting is off by default. Scan, dual watch and
+APRS reception use the fixed rule. Tuning, transmitting and leaving those modes discard the reference. The effective
+fixed level, including temporary changes, controls audio until a new reference is ready. Level 0 stays open and does
+not learn. Monitor still opens the audio, and a configured RX tone must match.
+
+The experimental reference is the mean of 40 valid 25 ms polls whose RSSI range is at most 8 and noise range at most
+12; an unstable window restarts and an unavailable noise reading resets the reference. Before and during the window,
+the fixed carrier detector must be closed without regard to RX tone or Monitor. A carrier interrupts the window.
+A signal too weak to open the fixed detector can still be learned as noise, so the reference is not proof of an idle
+channel. After learning, carrier detection requires both RSSI and noise to improve relative to the reference by
+`level + 2` units, so levels 1 through 9 require 3 through 11 units. Level 1 matches the previous adaptive opening
+margin; the default level 5 now requires 7. These are experimental reading units, not calibrated dB, and the same
+number on the fixed and adaptive rules need not open on the same signal. While open, both readings must improve by
+2 units, regardless of level. A saturating 0-10 counter rises by 2 on a match, falls by 1 otherwise, opens at 6
+and closes at 0. Loss of the RX tone closes immediately after the existing tone debounce. The floor only tracks
+while closed and no candidate carrier is present; its asymmetric update is provisional. Neither the scales nor the
+thresholds are calibrated across receivers, so this mode can miss signals or open on interference.
+
+Changing from one nonzero level to another keeps an active reference and applies the new opening margin without
+forcing a close. A pending opening count is cleared if reception is closed, so samples from the previous level do
+not count toward the new one. During the wait or learning, a level change restarts the fixed carrier check and
+learning window. Level 0 discards the reference; selecting a nonzero level starts the wait again.
+
+The assignable **Adaptive SQL toggle** key changes the saved setting through the same service as Settings. The
+assignable **Relearn SQL** key discards the reference and starts the same fixed-level wait; it does not force
+learning while the fixed carrier detector is open. Diagnostics show waiting, learning or adaptive; when active,
+they show the learned reference and bucket. Receiver sleep pauses sampling; the
+normal receiver settle applies before sampling resumes. The fixed carrier check remains available to busy channel
+lockout and APRS, and an adaptive reception also counts as busy.
 
 No reverse burst or tone-loss signal from the other station is acted on yet; closing early on CTCSS loss conflicts
 with the tone debounce (8 polls) that keeps fades from chopping audio.

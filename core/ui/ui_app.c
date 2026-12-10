@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 ChrisVDev
 // The UI's behavior (docs/ux/information-architecture.md, docs/spec/ui.md): the navigation stack, the keys with
 // one meaning everywhere (P3), Home, quick settings, banners and interruptions, key lock, Recent. No RTOS: ui.c
 // runs it in the UI task and the host simulator runs it on a PC.
@@ -2303,6 +2304,28 @@ void ui_app_key(const input_event_t *ev)
 		case ACT_SPLIT:
 			ui_split_key();
 			return;
+#if CONFIG_ADAPTIVE_SQL
+		case ACT_ADAPTIVE_SQL_TOGGLE: {
+			int32_t on = !ui_svc_setting_get(UI_SET_ADAPTIVE_SQL);
+			if (!ui_svc_setting_set(UI_SET_ADAPTIVE_SQL, on)) {
+				ui_toast(TR(TOAST_SAVE_FAILED, "Couldn't save: try again"));
+			} else {
+				ui_apply_setting(UI_SET_ADAPTIVE_SQL, on);
+				ui_svc_apply(UI_SET_ADAPTIVE_SQL, on);
+				ui_toast(on ? TR(SQL_TOAST_ADAPTIVE_ON, "Adaptive squelch on") :
+					 TR(SQL_TOAST_ADAPTIVE_OFF, "Adaptive squelch off"));
+			}
+			return;
+		}
+		case ACT_ADAPTIVE_SQL_RELEARN:
+			if (view->adaptive_sql == RADIO_ADAPTIVE_SQL_FIXED || view->squelch == 0)
+				ui_toast(TR(SQL_WHY_RELEARN_UNAVAILABLE, "SQL relearn unavailable"));
+			else if (!radio_req_adaptive_sql_relearn())
+				ui_toast(TR(SQL_TOAST_RELEARN_FAILED, "SQL relearn failed: try again"));
+			else
+				ui_toast(TR(SQL_TOAST_RELEARN_REQUESTED, "SQL relearn requested"));
+			return;
+#endif
 #if CONFIG_DUAL_WATCH
 		case ACT_DUAL_WATCH:
 			ui_dual_key();

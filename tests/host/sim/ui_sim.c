@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 ChrisVDev
 // The UI host simulator (ui_sim.h). Everything core/ui needs from the firmware is simulated here: the board
 // descriptor, hal_millis, the radio core (radio_get_view / radio_req_*), the codeplug, the host link and the
 // services other packages own (ui_svc.h; the settings store is the weak one from ui_svc_stub.c).
@@ -749,6 +750,9 @@ bool ui_svc_codeplug_answer(uint8_t answer)
 // The settings past the stub's RAM table (UI_SET_RAM_COUNT): the firmware keeps them in the codeplug
 // (ui_svc_storage.c); here they are plain values
 static int32_t sim_late[UI_SET_COUNT - UI_SET_RAM_COUNT];
+static bool sim_setting_fail;
+
+void sim_fail_setting(bool fail) { sim_setting_fail = fail; }
 
 int32_t ui_svc_setting_get(uint8_t id)
 {
@@ -757,6 +761,8 @@ int32_t ui_svc_setting_get(uint8_t id)
 
 bool ui_svc_setting_set(uint8_t id, int32_t value)
 {
+	if (sim_setting_fail)
+		return false;
 	if (id < UI_SET_RAM_COUNT || id >= UI_SET_COUNT)
 		return ui_svc_ram_set(id, value);
 	if (id == UI_SET_SIG_STEP) {	// a whole step: the firmware writes one record, here its two settings
@@ -1598,6 +1604,20 @@ void radio_req_monitor(bool down)
 	}
 	changed();
 }
+#if CONFIG_ADAPTIVE_SQL
+bool radio_req_adaptive_sql_relearn(void)
+{
+	view.adaptive_sql = RADIO_ADAPTIVE_SQL_WAITING;
+	changed();
+	return true;
+}
+void sim_adaptive_sql(uint8_t state)
+{
+	view.ch.mode = RADIO_MODE_FM;
+	view.adaptive_sql = state;
+	changed();
+}
+#endif
 void radio_req_power(int8_t dir)
 {
 	to_selected();
@@ -2662,6 +2682,7 @@ void ui_svc_next_aes_key(channel_t *c)
 
 void sim_reset(const sim_geom_t *g, sim_map_t map)
 {
+	sim_setting_fail = false;
 	emergency_on = false;
 	sim_foreign = sim_held = false;
 	disp.width = g->w;

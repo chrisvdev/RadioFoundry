@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 ChrisVDev
 // The radio core's state machine: channel / zone / VFO selection, software squelch, PTT checks and the TX timer,
 // and the everyday features around them (docs/spec/radio-features.md): scan, busy channel lockout, roger beep and
 // 1750 Hz burst, VOX, beeps, the battery monitor and receiver battery saving.
@@ -426,9 +427,7 @@ static uint8_t channel_power(const channel_t *ch)
 
 uint8_t radio_sm_squelch_open_below(uint8_t level)
 {
-	uint8_t first = board.squelch != NULL ? board.squelch->noise_open_l1 : RADIO_SQL_OPEN_L1;
-	uint8_t step = board.squelch != NULL ? board.squelch->noise_step : RADIO_SQL_DB_PER_STEP;
-	return radio_squelch_open_below_for(level, first, step);
+	return radio_squelch_board_open_below(level, board.squelch);
 }
 
 bool radio_view_wakes(const radio_view_t *v)
@@ -1001,8 +1000,30 @@ static bool satellite_tx_active(const radio_sm_t *sm)
 static void satellite_apply_pending(radio_sm_t *sm, uint32_t now_ms);
 #endif
 
+#if CONFIG_ADAPTIVE_SQL
+static void adaptive_reset(radio_sm_t *sm)
+{
+	radio_adaptive_reset(&sm->adaptive_sql);
+	sm->adaptive_fixed = (radio_squelch_t){ 0 };
+	sm->adaptive_level = UINT8_MAX;
+	sm->view.adaptive_sql = RADIO_ADAPTIVE_SQL_FIXED;
+#if CONFIG_DIAG || CONFIG_DEBUGLINK
+	sm->view.adaptive_rssi_floor = 0;
+	sm->view.adaptive_noise_floor = 0;
+	sm->view.adaptive_bucket = 0;
+#endif
+}
+static bool adaptive_allowed(const radio_sm_t *sm);
+#endif
+
 static void tune(radio_sm_t *sm, uint32_t now_ms)
 {
+#if CONFIG_ADAPTIVE_SQL
+	adaptive_reset(sm);
+#endif
+#if CONFIG_DIAG || CONFIG_DEBUGLINK
+	sm->view.sql_diag_valid = false;
+#endif
 	#if CONFIG_SATELLITE_TLE
 	if ((sm->satellite_session || (sm->satellite_pending && sm->satellite_restore_config_pending)) &&
 	    !satellite_same_channel(sm)) {
@@ -1565,6 +1586,9 @@ static bool bcl_busy(const radio_sm_t *sm)
 	// An open squelch is a carrier whatever the last reading (it holds above the line it opens at, and through a
 	// voice peak). Level 0 is always open, so there the reading decides alone
 	bool carrier = (sm->view.state == RS_RX && sm->view.squelch != 0) || carrier_heard(sm, sm->view.noise);
+#if CONFIG_ADAPTIVE_SQL
+	carrier = carrier || (sm->view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && sm->adaptive_sql.open);
+#endif
 	if (sm->set.bcl == RADIO_BCL_CARRIER) {
 		return carrier;
 	}
@@ -5782,6 +5806,9 @@ void radio_sm_shown_view(const radio_sm_t *sm, radio_view_t *v)
 	if (!sm->roam_shown || sm->roam.state != ROAM_SURVEY) {
 		return;
 	}
+#if CONFIG_DIAG || CONFIG_DEBUGLINK
+	v->sql_diag_valid = false;
+#endif
 	v->ch = sm->roam_shown_ch;
 	v->zone_pos = sm->roam_shown_pos;
 	v->channel_number = sm->roam_shown_number;
@@ -6098,6 +6125,12 @@ static void aprs_rf_abort(radio_sm_t *sm, uint32_t now_ms)
 
 static void aprs_rf_start(radio_sm_t *sm, uint32_t now_ms)
 {
+#if CONFIG_ADAPTIVE_SQL
+	adaptive_reset(sm);
+#endif
+#if CONFIG_DIAG || CONFIG_DEBUGLINK
+	sm->view.sql_diag_valid = false;
+#endif
 	static const subtone_t none = { TONE_NONE, 0 };
 	if (!aprs_rf_take(&sm->aprs_job, now_ms)) {
 		return;
@@ -6346,6 +6379,14 @@ static inline void dtmf_cancel(radio_sm_t *sm, uint32_t now_ms) { (void)sm; (voi
 // keyed: DMR per-burst keying is still armed (dmr_follow releases it), so no tx_off here
 static void fm_tx_end(radio_sm_t *sm, bool keyed, uint32_t now_ms)
 {
+#if CONFIG_ADAPTIVE_SQL
+	if (sm->view.state == RS_TX) {
+		adaptive_reset(sm);
+	}
+#endif
+#if CONFIG_DIAG || CONFIG_DEBUGLINK
+	sm->view.sql_diag_valid = false;
+#endif
 #if CONFIG_FM_TX_TONES
 	sm->burst_timed = sm->burst_held = sm->burst_key_owned = false;
 	sm->burst_ms = sm->burst_end_ms = 0;
@@ -7634,6 +7675,9 @@ static void bench_enter(radio_sm_t *sm, uint32_t now_ms)
 	if (sm->view.ch.rx_hz != 0 && board_in_band(sm->view.ch.rx_hz, false)) {
 		board.radio->rx(sm->view.ch.rx_hz, RADIO_BW_12K5, &none);
 	}
+#if CONFIG_DIAG || CONFIG_DEBUGLINK
+	sm->view.sql_diag_valid = false;
+#endif
 	sm->air_bench = true;
 	sm->view.state = RS_IDLE;
 	outputs(sm);
@@ -7713,6 +7757,13 @@ static void load_own_id(radio_sm_t *sm)
 // The preferences the radio core uses: base squelch, master power, VFO step
 static void apply_prefs(radio_sm_t *sm, const settings_t *st)
 {
+#if CONFIG_ADAPTIVE_SQL
+	bool adaptive = st->adaptive_sql == 1;
+	if (sm->adaptive_enabled != adaptive) {
+		sm->adaptive_enabled = adaptive;
+		adaptive_reset(sm);
+	}
+#endif
 	master_power = st->master_power;
 	sm->vol_step = radio_volume_step(st->volume);
 	if (st->squelch <= RADIO_SQUELCH_MAX && sm->base_squelch != st->squelch) {
@@ -8798,6 +8849,9 @@ enum {
 };
 
 static const uint8_t req_flags[RREQ_COUNT] = {
+#if CONFIG_ADAPTIVE_SQL
+	[RREQ_ADAPTIVE_SQL_RELEARN] = RQ_ALERT,
+#endif
 	[RREQ_BEEP] = RQ_ALERT,
 	[RREQ_VIBRATE] = RQ_ALERT,
 	[RREQ_VOLUME] = RQ_ALERT,
@@ -9065,6 +9119,14 @@ static void squelch_request(radio_sm_t *sm, const radio_req_t *req)
 	if (s == sm->view.squelch) {
 		return;
 	}
+#if CONFIG_ADAPTIVE_SQL
+	if (!sm->adaptive_sql.ready || s == 0 || sm->view.squelch == 0) {
+		adaptive_reset(sm);
+	} else if (!sm->adaptive_sql.open) {
+		// An opening candidate must be counted at the new level.
+		sm->adaptive_sql.bucket = 0;
+	}
+#endif
 	sm->view.squelch = (uint8_t)s;
 	if (sm->view.vfo) {	// squelch is radio-wide: in the VFO it becomes the default, as a channel save does
 		sm->base_squelch = sm->view.squelch;
@@ -9494,6 +9556,14 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		break;
 	case RREQ_VOLUME_HOLD: sm->vol_hold = req->arg != 0; break;
 	case RREQ_SQUELCH: squelch_request(sm, req); break;
+#if CONFIG_ADAPTIVE_SQL
+	case RREQ_ADAPTIVE_SQL_RELEARN:
+		if (adaptive_allowed(sm) && sm->view.squelch != 0) {
+			adaptive_reset(sm);
+			changed(sm);
+		}
+		break;
+#endif
 	case RREQ_CLEAR_TEMP: clear_temp_request(sm, busy, now_ms); break;
 	case RREQ_SPLIT: split_request(sm, req, busy, now_ms); break;
 	case RREQ_RETUNE:	// a board that applies its reference trim when it tunes (hal_radio_t.ref_trim)
@@ -9986,9 +10056,43 @@ static int16_t rssi_held(radio_sm_t *sm, int16_t rssi_dbm)
 }
 #endif
 
+#if CONFIG_ADAPTIVE_SQL
+static bool adaptive_allowed(const radio_sm_t *sm)
+{
+	bool denied_rx = sm->view.state == RS_TX_DENIED && sm->deny_rx;
+	bool allowed = sm->adaptive_enabled && sm->view.ch.mode == RADIO_MODE_FM &&
+		!sm->view.am && !sm->view.bcast && !sm->hotspot && (!sm->ptt || denied_rx) &&
+		sm->view.ch.rx_hz != 0 && !parked(&sm->view.ch) &&
+		(sm->view.state == RS_IDLE || sm->view.state == RS_RX || denied_rx) && !dual_running(sm);
+#if CONFIG_SCAN
+	allowed = allowed && !scan_on(&sm->scan);
+#endif
+#if CONFIG_APRS_AFSK
+	allowed = allowed && sm->aprs_phase == APRS_RF_OFF;
+#endif
+#if CONFIG_APRS_RX
+	allowed = allowed && !aprs_rx_listening();
+#endif
+	return allowed;
+}
+#endif
+
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 {
 	radio_status_t st;
+#if CONFIG_ADAPTIVE_SQL
+	if (!adaptive_allowed(sm)) {
+		if (sm->view.adaptive_sql != RADIO_ADAPTIVE_SQL_FIXED) {
+			adaptive_reset(sm);
+			changed(sm);
+		} else {
+			adaptive_reset(sm);
+		}
+	}
+#endif
+#if CONFIG_DIAG || CONFIG_DEBUGLINK
+	sm->view.sql_diag_valid = false;
+#endif
 	sm->led_now = now_ms;
 	if (sm->led_timed || sm->deny_led || ptt_line_stuck()) {
 		outputs(sm);	// as in radio_sm_tick: some paths below return before their outputs()
@@ -10218,6 +10322,11 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	}
 
 	// Open on carrier (noise below the level's threshold) and the RX tone, both; the monitor overrides (outputs())
+#if CONFIG_DIAG || CONFIG_DEBUGLINK
+	sm->view.sql_diag_valid = sm->view.ch.mode == RADIO_MODE_FM && !sm->view.am && !sm->view.bcast &&
+		!sm->view.hotspot && sm->view.scan == 0 && !sm->view.rx_sleeping && sm->view.ch.rx_hz != 0 &&
+		(sm->view.state == RS_IDLE || sm->view.state == RS_RX);
+#endif
 	follow_tone(sm, st.tone_ok);
 	uint8_t sq = sm->view.squelch;
 	uint8_t open_below = radio_sm_squelch_open_below(sq);
@@ -10226,6 +10335,57 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	bool opens = (listening || sql.opens) && !dual_peeking(sm) && !parked(&sm->view.ch);
 	bool holds = listening || sql.holds;
 	uint8_t need = close_need(sm, &st, sq);		// for the close below
+#if CONFIG_ADAPTIVE_SQL
+	if (adaptive_allowed(sm)) {
+		if (sm->adaptive_level != sq) {
+			if (!sm->adaptive_sql.ready || sq == 0 || sm->adaptive_level == 0) {
+				adaptive_reset(sm);
+			} else {
+				sm->adaptive_fixed = (radio_squelch_t){ 0 };
+				if (!sm->adaptive_sql.open) {
+					sm->adaptive_sql.bucket = 0;
+				}
+			}
+			sm->adaptive_level = sq;
+		}
+		uint8_t state = RADIO_ADAPTIVE_SQL_FIXED;
+		if (sq != 0) {
+			radio_squelch_read_t carrier = radio_squelch_read_below(sq, st.noise, true, open_below);
+			bool busy = radio_squelch_step(&sm->adaptive_fixed, carrier, RADIO_POLL_MS);
+			if (!sm->adaptive_sql.ready && (busy || st.noise == UINT8_MAX ||
+			    sm->view.state == RS_RX || (sm->view.state == RS_TX_DENIED && sm->deny_rx))) {
+				radio_adaptive_reset(&sm->adaptive_sql);
+				state = RADIO_ADAPTIVE_SQL_WAITING;
+			} else {
+				bool open = radio_adaptive_step(&sm->adaptive_sql, st.rssi_dbm, st.noise,
+								sm->view.tone_ok, sq);
+				state = sm->adaptive_sql.ready ? RADIO_ADAPTIVE_SQL_ACTIVE : RADIO_ADAPTIVE_SQL_LEARNING;
+				if (state == RADIO_ADAPTIVE_SQL_ACTIVE) {
+					opens = open && !dual_peeking(sm) && !parked(&sm->view.ch);
+					holds = open;
+					need = 1;
+					sql.fast = false;
+				}
+			}
+		}
+		if (sm->view.adaptive_sql != state) {
+			sm->view.adaptive_sql = state;
+			changed(sm);
+		}
+#if CONFIG_DIAG || CONFIG_DEBUGLINK
+		int16_t floor_rssi = (int16_t)(sm->adaptive_sql.rssi_floor / 256);
+		uint8_t floor_noise = (uint8_t)(sm->adaptive_sql.noise_floor / 256);
+		uint8_t bucket = sm->adaptive_sql.bucket;
+		if (sm->view.adaptive_rssi_floor != floor_rssi || sm->view.adaptive_noise_floor != floor_noise ||
+		    sm->view.adaptive_bucket != bucket) {
+			sm->view.adaptive_rssi_floor = floor_rssi;
+			sm->view.adaptive_noise_floor = floor_noise;
+			sm->view.adaptive_bucket = bucket;
+			changed(sm);
+		}
+#endif
+	}
+#endif
 
 	if (sm->view.state == RS_IDLE) {
 		if (opens) {

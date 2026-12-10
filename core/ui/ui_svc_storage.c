@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 ChrisVDev
 // The ui_svc.h calls storage-cps answers (docs/spec/settings-store.md, core/codeplug editing):
 //   - settings: each UI setting is read from where it is kept across power cycles. The radio core's own settings
 //     (key tones, tone volume, TX timeout, backlight time, battery saver) from radio_get_settings, which the radio
@@ -255,6 +256,10 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		uint8_t squelch = SETTINGS_FIELD(squelch);
 		return squelch <= 9 ? squelch : ui_svc_ram_get(id);
 	}
+#if CONFIG_ADAPTIVE_SQL
+	case UI_SET_ADAPTIVE_SQL:
+		return SETTINGS_FIELD(adaptive_sql) == 1;
+#endif
 	case UI_SET_MASTER_POWER: {
 		uint8_t power = SETTINGS_FIELD(master_power);
 		return power < board.power_count ? power : board.power_default;
@@ -595,6 +600,14 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		settings_end(hal_millis());
 		radio_req_reload();	// the default squelch is a preference the radio core reads on reload
 		return true;
+#if CONFIG_ADAPTIVE_SQL
+	case UI_SET_ADAPTIVE_SQL:
+		st = settings_begin();
+		st->adaptive_sql = value != 0;
+		settings_end(hal_millis());
+		radio_req_reload();
+		return true;
+#endif
 	case UI_SET_MASTER_POWER:
 		if (board.power_count == 0)
 			return false;

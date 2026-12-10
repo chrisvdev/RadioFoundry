@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 ChrisVDev
 // The radio core's state machine, without the RTOS: it takes requests and the time, polls board.radio and keeps
 // the view. radio_task.c runs it in a task; the host tests run it against a fake board.
 #ifndef RADIO_SM_H
@@ -9,6 +10,9 @@
 #include <stdbool.h>
 #include "radio/radio.h"
 #include "radio/radio_squelch.h"
+#if CONFIG_ADAPTIVE_SQL
+#include "radio/radio_adaptive_squelch.h"
+#endif
 #include "radio/scan.h"
 #include "radio/battery.h"
 #include "radio/morse.h"
@@ -201,6 +205,9 @@ typedef enum {
 	RREQ_AIR_TX,		// ... arg 1 key (arg2: the longest time in ms), 0 unkey
 	RREQ_NXDN_SET,		// radio_task.c: the pending NXDN settings were copied (radio_nxdn_set_settings); applied here
 	RREQ_SPLIT,		// arg: RADIO_SPLIT_*
+#if CONFIG_ADAPTIVE_SQL
+	RREQ_ADAPTIVE_SQL_RELEARN,
+#endif
 #if CONFIG_RADIO_DETOUR
 	RREQ_DETOUR,		// a detour: arg RADIO_DETOUR_MARK (arg2: backstop ms) or _RETURN
 #endif
@@ -343,6 +350,12 @@ typedef struct {
 	int16_t rssi_published;
 	int16_t sql_rssi;		// the signal strength on the last poll the squelch held (close_need)
 	int16_t sql_floor;		// the receiver's floor, from idle polls (track_floor); INT16_MAX not known
+#if CONFIG_ADAPTIVE_SQL
+	radio_adaptive_squelch_t adaptive_sql;
+	radio_squelch_t adaptive_fixed;
+	uint8_t adaptive_level;
+	bool adaptive_enabled;
+#endif
 #if CONFIG_DMR
 	int16_t rssi_ring[RADIO_RSSI_HOLD_POLLS];	// the last polls' readings while the DMR path runs (peak hold)
 	uint8_t rssi_ring_n;		// readings in the ring (0 outside DMR)

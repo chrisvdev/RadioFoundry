@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 ChrisVDev
 """The radio is up and the debug link works: version and features, screenshot geometry, no stalls, error replies."""
 import struct
 import time
 
 import pytest
 
-from rfoundry_hil import DebugLinkError, as_int
+from rfoundry_hil import DebugLinkError, as_int, skip
 from rfoundry_debug import PING, UNUSED_COMMAND, frame
 
 
@@ -67,6 +68,42 @@ def test_view_sections(radio):
     # The core section fits one reply: a cut one drops its last keys (hotspot, hs_power, serial) without an error
     core = radio.core()
     assert core.get("truncated") != "1" and "serial" in core, core
+
+
+@pytest.mark.feature("debuglink")
+def test_squelch_diagnostics_view(radio):
+    """Check the current threshold in the core view."""
+    core = radio.core()
+    value = core["sql_open_below"]
+    assert core.get("truncated") != "1" and "serial" in core, core
+    if value != "unavailable":
+        assert core["mode"] == "fm" and core["state"] in ("idle", "rx"), core
+        assert core["am"] == core["bcast"] == core["hotspot"] == "0", core
+        if value == "adaptive":
+            assert core.get("sql_mode") == "adaptive", core
+        elif as_int(core["squelch"]) == 0:
+            assert value == "always", core
+        else:
+            assert 0 <= as_int(value) <= 255, core
+
+
+@pytest.mark.feature("adaptive_sql")
+@pytest.mark.needs_switch("ADAPTIVE_SQL")
+def test_adaptive_squelch_view(radio):
+    """Read the adaptive state without changing the radio or transmitting."""
+    core = radio.core()
+    if "sql_mode" not in core:
+        skip("not_built", "firmware without adaptive squelch diagnostics")
+    assert core["sql_mode"] in ("fixed", "waiting", "learning", "adaptive", "unavailable"), core
+    if core["sql_mode"] == "adaptive":
+        assert core["sql_open_below"] == "adaptive", core
+    channel = radio.view(["channel"])
+    assert channel.get("truncated") != "1", channel
+    assert channel["sql_floor_valid"] in ("0", "1"), channel
+    if channel["sql_floor_valid"] == "1":
+        assert -32768 <= as_int(channel["sql_floor_rssi"]) <= 32767, channel
+        assert 0 <= as_int(channel["sql_floor_noise"]) < 255, channel
+        assert 0 <= as_int(channel["sql_bucket"]) <= 10, channel
 
 
 @pytest.mark.feature("debuglink")

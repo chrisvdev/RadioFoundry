@@ -1,4 +1,5 @@
 <!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 ChrisVDev -->
 
 # USB debug link
 
@@ -343,6 +344,13 @@ host's packets dropped after waiting in the TX queue; in view 2 it counted packe
 short. View 5: the `cps.*` and `cpsf.*` keys moved from `storage` to `cps` (27), as `storage` with
 `codeplug.accepted` outgrew a reply. Each request takes a fresh snapshot
 (`radio_get_view()`), so sections may be a few ms apart: compare `serial=` in the core section when that matters.
+
+The `core` section's `sql_open_below` is the current FM carrier opening threshold: `noise` must be strictly below
+its numeric value. It is `always` at level 0, `adaptive` when the adaptive mode controls reception and `unavailable`
+without a current applicable FM reading. When built, `sql_mode` is `fixed`, `waiting`, `learning`, `adaptive` or
+`unavailable`; during scan it is `fixed`. The `channel` section has `sql_floor_valid` and, when valid, the learned
+`sql_floor_rssi`, `sql_floor_noise` and current `sql_bucket`. The RX tone,
+monitor, hysteresis and close timing also affect reception; see [radio-features.md](radio-features.md) 3.5.
 
 | # | Section | Keys |
 |---|---|---|

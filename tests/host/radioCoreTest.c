@@ -5716,6 +5716,9 @@ static void test_ui_settings(void)
 	CHECK(ui_svc_setting_set(UI_SET_BRIGHTNESS, 250) && ui_svc_setting_get(UI_SET_BRIGHTNESS) == 100);
 	CHECK(ui_svc_setting_set(UI_SET_SQUELCH, -4) && ui_svc_setting_get(UI_SET_SQUELCH) == 0);
 	CHECK(ui_svc_setting_set(UI_SET_SQUELCH, 12) && ui_svc_setting_get(UI_SET_SQUELCH) == 9);
+	CHECK(ui_svc_setting_get(UI_SET_ADAPTIVE_SQL) == 0);
+	CHECK(ui_svc_setting_set(UI_SET_ADAPTIVE_SQL, 1) && ui_svc_setting_get(UI_SET_ADAPTIVE_SQL) == 1);
+	CHECK(ui_svc_setting_set(UI_SET_ADAPTIVE_SQL, 0) && ui_svc_setting_get(UI_SET_ADAPTIVE_SQL) == 0);
 	// Default power: the board's default until set, then a level index clamped to the board's levels
 	CHECK(ui_svc_setting_get(UI_SET_MASTER_POWER) == board.power_default);
 	CHECK(ui_svc_setting_set(UI_SET_MASTER_POWER, 99) &&
@@ -7859,6 +7862,17 @@ static void test_air_bench(void)
 	r = (radio_req_t){ RREQ_AIR_BENCH, 0, 0 };
 	radio_sm_request(&sm, &r, now);
 	CHECK(!sm.air_bench && radio_p25_running());
+	req(RREQ_ZONE_POS, 0);
+	poll_for(100);
+	CHECK(sm.view.sql_diag_valid);
+	r = (radio_req_t){ RREQ_AIR_BENCH, 1, 0 };
+	radio_sm_request(&sm, &r, now);
+	CHECK(sm.air_bench && !sm.view.sql_diag_valid);
+	r = (radio_req_t){ RREQ_AIR_BENCH, 0, 0 };
+	radio_sm_request(&sm, &r, now);
+	CHECK(!sm.view.sql_diag_valid);
+	poll_for(100);
+	CHECK(sm.view.sql_diag_valid);
 }
 
 // The codec's side (core/p25/p25_codeplug.c, tested in p25CodeplugTest): a stored channel's set-up, by number, and
