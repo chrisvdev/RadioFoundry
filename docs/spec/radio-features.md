@@ -323,9 +323,11 @@ scan, receiver sleep or another mode can leave the reading unavailable until a n
 carrier opening only: RX tone, monitor, hysteresis and close timing also affect the audio.
 
 With `CONFIG_ADAPTIVE_SQL`, the independent persistent adaptive FM setting is off by default. Scan, dual watch and
-APRS reception use the fixed rule. Tuning, transmitting and leaving those modes discard the reference. The effective
-fixed level, including temporary changes, controls audio until a new reference is ready. Level 0 stays open and does
-not learn. Monitor still opens the audio, and a configured RX tone must match.
+APRS reception use the fixed rule. Tuning and leaving those modes discard the reference. A complete reference is
+preserved through FM transmission on the same receive context, without sampling during TX. The opening state and
+counter are cleared before reception resumes; an incomplete learning window is discarded. The effective fixed
+level, including temporary changes, controls audio until a new reference is ready. Level 0 stays open and does not
+learn. Monitor still opens the audio, and a configured RX tone must match.
 
 The experimental reference is the mean of 40 valid 25 ms polls whose RSSI range is at most 8 and noise range at most
 12; an unstable window restarts and an unavailable noise reading resets the reference. Before and during the window,
@@ -339,6 +341,8 @@ number on the fixed and adaptive rules need not open on the same signal. While o
 and closes at 0. Loss of the RX tone closes immediately after the existing tone debounce. The floor only tracks
 while closed and no candidate carrier is present; its asymmetric update is provisional. Neither the scales nor the
 thresholds are calibrated across receivers, so this mode can miss signals or open on interference.
+The floor cannot track changes during TX. After reception resumes it adjusts only when closed and no candidate
+carrier is present; a large change during TX can cause missed signals or false openings.
 
 Changing from one nonzero level to another keeps an active reference and applies the new opening margin without
 forcing a close. A pending opening count is cleared if reception is closed, so samples from the previous level do

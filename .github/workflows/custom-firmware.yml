@@ -21,6 +21,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Validate release notes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          python3 tests/host/customReleaseNotesTest.py
+          python3 tools/custom_release_notes.py "$BEFORE" "$GITHUB_SHA" > "$RUNNER_TEMP/release-notes.md"
       - name: Check out submodules
         run: tools/checkout-submodules.sh
       - name: Set up C-SKY
@@ -89,6 +96,8 @@ jobs:
           sed '/^#include/,$d' core/ui/cjk_font_data.c > "$notices/Noto-Sans-SC.txt"
           tar -czf dist/THIRD_PARTY_NOTICES.tar.gz -C "$notices" .
           (cd dist && sha256sum rfoundry-dm32-*.bin rfoundry-dm32-*.json THIRD_PARTY_NOTICES.tar.gz > SHA256SUMS && sha256sum --check SHA256SUMS)
+          cp "$RUNNER_TEMP/release-notes.md" dist/RELEASE_NOTES.md
+          printf '%s\n' "$GITHUB_SHA" > dist/RELEASE_COMMIT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: custom-firmware
@@ -113,17 +122,20 @@ jobs:
         run: |
           set -euo pipefail
           (cd dist && sha256sum --check SHA256SUMS)
+          test "$(cat dist/RELEASE_COMMIT)" = "$GITHUB_SHA"
           tag="custom-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          notes="ChrisVDev Custom, based on RadioFoundry. Built from commit $GITHUB_SHA.
-
-          This integration has not been tested on a radio. After updating from an older custom release,
-          enable adaptive squelch again if needed and check the Bluetooth setting.
+          {
+          printf 'ChrisVDev Custom, an unofficial fork of RadioFoundry. Built from commit %s.\n\n' "$GITHUB_SHA"
+          cat dist/RELEASE_NOTES.md
+          cat <<'NOTICES'
 
           This image does not include the AMBE codec. Use the web installer with your own firmware build and preserve
           or supply a supported codec. The factory update mode can erase the existing codec.
 
-          Check SHA256SUMS before installing. The accompanying notices contain the applicable licenses."
+          Check SHA256SUMS before installing. The accompanying notices contain the applicable licenses.
+          NOTICES
+          } > "$RUNNER_TEMP/notes.md"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --draft --prerelease --title "ChrisVDev Custom ${GITHUB_SHA:0:8}" --notes "$notes" \
+            --draft --prerelease --title "ChrisVDev Custom ${GITHUB_SHA:0:8}" --notes-file "$RUNNER_TEMP/notes.md" \
             dist/rfoundry-dm32-*.bin dist/rfoundry-dm32-*.json dist/SHA256SUMS dist/THIRD_PARTY_NOTICES.tar.gz
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false

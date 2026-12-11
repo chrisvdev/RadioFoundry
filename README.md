@@ -23,8 +23,9 @@ lo usará bajo su propia responsabilidad: no he validado estos cambios en ellas.
 Esta versión incluye una escala de squelch FM fijo ajustada para el DM-32UV y un squelch adaptativo **experimental**,
 desactivado por defecto. Los niveles van de 0 a 9; el 0 deja abierto el squelch, el 1 es el más sensible y los
 números mayores son menos sensibles. El mismo nivel controla ambos modos, pero sus sensibilidades no son equivalentes.
-El adaptativo puede abrirse con ruido, perder señales débiles o no cerrar correctamente. Su último ajuste de cierre
-pasó pruebas en computadora, pero **todavía no se probó en la radio**.
+El adaptativo puede abrirse con ruido, perder señales débiles o no cerrar correctamente. Los ajustes fijo y adaptativo
+funcionaron bien en las pruebas del propietario con una radio. La conservación de la referencia adaptativa después de
+transmitir pasó pruebas en computadora, pero **todavía no se probó en la radio**.
 
 Para probarlo, activá **Settings > Talk & listen > Adaptive squelch**. La barra superior muestra **SA** cuando el
 modo adaptativo controla la recepción y hay espacio. Podés asignar teclas para activarlo o desactivarlo y para volver
@@ -58,6 +59,10 @@ localmente un archivo original compatible. No publiques esa imagen con códec.
 Para proponer cambios al proyecto original, partí de una rama limpia basada en `upstream/main` y revisá el diff
 antes de abrir un PR. Este fork mantiene su personalización por separado; sus cambios experimentales no son
 propuestas aceptadas por RadioFoundry.
+
+Antes de cada push a la rama custom, actualizá [CUSTOM_RELEASE_NOTES.md](CUSTOM_RELEASE_NOTES.md) con un resumen
+revisado en inglés de los cambios y sus pruebas. El workflow no publica si las notas están vacías, no cambiaron o no
+puede compararlas con la punta anterior de la rama. Al repetir la ejecución del mismo push se usan las mismas notas.
 
 ## Créditos y licencia
 

@@ -23,8 +23,9 @@ changes on them.
 This version includes an adjusted fixed FM squelch scale for the DM-32UV and an **experimental** adaptive squelch,
 which is off by default. Levels run from 0 to 9; 0 holds squelch open, 1 is the most sensitive, and higher numbers
 are less sensitive. The same level controls both modes, but their sensitivities do not match. Adaptive squelch may
-open on noise, miss weak signals, or fail to close. Its latest closing adjustment passed host tests but **has not
-yet been tested on the radio**.
+open on noise, miss weak signals, or fail to close. The fixed and adaptive settings have worked well in the owner's
+tests on one radio. Preserving the adaptive reference after transmission has passed host tests but **has not yet
+been tested on the radio**.
 
 To try it, turn on **Settings > Talk & listen > Adaptive squelch**. The status bar shows **SA** when the adaptive
 mode controls reception and there is room. You can assign keys to toggle it and to relearn the noise. The
@@ -56,6 +57,10 @@ locally. Do not publish the image with the codec.
 
 To propose changes upstream, start a clean branch from `upstream/main` and review the diff before opening a PR.
 This fork keeps its customization separate; its experimental changes are not proposals accepted by RadioFoundry.
+
+Before each push to the custom branch, update [CUSTOM_RELEASE_NOTES.md](CUSTOM_RELEASE_NOTES.md) with a reviewed
+English summary of that push and its test status. The release workflow refuses to publish if the notes are empty,
+unchanged, or cannot be verified against the previous branch tip. A rerun of the same push uses the same notes.
 
 ## Credits and license
 

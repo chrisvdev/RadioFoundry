@@ -1046,6 +1046,22 @@ static void adaptive_reset(radio_sm_t *sm)
 #endif
 }
 static bool adaptive_allowed(const radio_sm_t *sm);
+static bool adaptive_tx_allowed(const radio_sm_t *sm);
+
+static void adaptive_suspend(radio_sm_t *sm)
+{
+	if (!sm->adaptive_sql.ready || !adaptive_tx_allowed(sm)) {
+		adaptive_reset(sm);
+		return;
+	}
+	sm->adaptive_sql.open = false;
+	sm->adaptive_sql.bucket = 0;
+	sm->adaptive_fixed = (radio_squelch_t){ 0 };
+	sm->view.adaptive_sql = RADIO_ADAPTIVE_SQL_FIXED;
+#if CONFIG_DIAG || CONFIG_DEBUGLINK
+	sm->view.adaptive_bucket = 0;
+#endif
+}
 #endif
 
 static void tune(radio_sm_t *sm, uint32_t now_ms)
@@ -6549,7 +6565,7 @@ static void fm_tx_end(radio_sm_t *sm, bool keyed, uint32_t now_ms)
 {
 #if CONFIG_ADAPTIVE_SQL
 	if (sm->view.state == RS_TX) {
-		adaptive_reset(sm);
+		adaptive_suspend(sm);
 	}
 #endif
 #if CONFIG_DIAG || CONFIG_DEBUGLINK
@@ -10307,13 +10323,11 @@ static int16_t rssi_held(radio_sm_t *sm, int16_t rssi_dbm)
 #endif
 
 #if CONFIG_ADAPTIVE_SQL
-static bool adaptive_allowed(const radio_sm_t *sm)
+static bool adaptive_context_allowed(const radio_sm_t *sm)
 {
-	bool denied_rx = sm->view.state == RS_TX_DENIED && sm->deny_rx;
 	bool allowed = sm->adaptive_enabled && sm->view.ch.mode == RADIO_MODE_FM &&
-		!sm->view.am && !sm->view.bcast && !sm->hotspot && (!sm->ptt || denied_rx) &&
-		sm->view.ch.rx_hz != 0 && !parked(&sm->view.ch) &&
-		(sm->view.state == RS_IDLE || sm->view.state == RS_RX || denied_rx) && !dual_running(sm);
+		!sm->view.am && !sm->view.bcast && !sm->hotspot && sm->view.ch.rx_hz != 0 &&
+		!parked(&sm->view.ch) && !dual_running(sm);
 #if CONFIG_SCAN
 	allowed = allowed && !scan_on(&sm->scan);
 #endif
@@ -10325,6 +10339,20 @@ static bool adaptive_allowed(const radio_sm_t *sm)
 #endif
 	return allowed;
 }
+
+static bool adaptive_allowed(const radio_sm_t *sm)
+{
+	bool denied_rx = sm->view.state == RS_TX_DENIED && sm->deny_rx;
+	return adaptive_context_allowed(sm) && (!sm->ptt || denied_rx) &&
+		(sm->view.state == RS_IDLE || sm->view.state == RS_RX || denied_rx);
+}
+
+static bool adaptive_tx_allowed(const radio_sm_t *sm)
+{
+	return adaptive_context_allowed(sm) && sm->view.squelch != 0 &&
+		(sm->view.state == RS_TX ||
+		 (sm->view.state == RS_TX_DENIED && sm->view.tx_deny == TXDENY_TIMEOUT));
+}
 #endif
 
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
@@ -10333,10 +10361,10 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 #if CONFIG_ADAPTIVE_SQL
 	if (!adaptive_allowed(sm)) {
 		if (sm->view.adaptive_sql != RADIO_ADAPTIVE_SQL_FIXED) {
-			adaptive_reset(sm);
+			adaptive_suspend(sm);
 			changed(sm);
 		} else {
-			adaptive_reset(sm);
+			adaptive_suspend(sm);
 		}
 	}
 #endif
