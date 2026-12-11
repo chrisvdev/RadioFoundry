@@ -32,8 +32,8 @@ static inline int32_t radio_adaptive_filter_delta(int32_t delta, int32_t divisor
 	return step != 0 || delta == 0 ? step : delta > 0 ? 1 : -1;
 }
 
-static inline bool radio_adaptive_step(radio_adaptive_squelch_t *s, int16_t rssi, uint8_t noise, bool tone,
-				       uint8_t level)
+static inline bool radio_adaptive_step_track(radio_adaptive_squelch_t *s, int16_t rssi, uint8_t noise, bool tone,
+					     uint8_t level, bool track)
 {
 	if (noise == UINT8_MAX) {
 		radio_adaptive_reset(s);
@@ -75,11 +75,17 @@ static inline bool radio_adaptive_step(radio_adaptive_squelch_t *s, int16_t rssi
 	}
 	if (!s->open && s->bucket >= 6) s->open = true;
 	if (s->open && s->bucket == 0) s->open = false;
-	if (!s->open && !carrier && s->bucket == 0) {
+	if (track && !s->open && !carrier && s->bucket == 0) {
 		s->rssi_floor += radio_adaptive_filter_delta(rd, rd < 0 ? 4 : 128);
 		s->noise_floor -= radio_adaptive_filter_delta(nd, nd < 0 ? 4 : 128);
 	}
 	return s->open;
+}
+
+static inline bool radio_adaptive_step(radio_adaptive_squelch_t *s, int16_t rssi, uint8_t noise, bool tone,
+				       uint8_t level)
+{
+	return radio_adaptive_step_track(s, rssi, noise, tone, level, true);
 }
 
 #endif

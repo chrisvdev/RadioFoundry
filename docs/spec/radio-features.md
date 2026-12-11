@@ -325,7 +325,9 @@ carrier opening only: RX tone, monitor, hysteresis and close timing also affect 
 With `CONFIG_ADAPTIVE_SQL`, the independent persistent adaptive FM setting is off by default. Scan, dual watch and
 APRS reception use the fixed rule. Tuning and leaving those modes discard the reference. A complete reference is
 preserved through FM transmission on the same receive context, without sampling during TX. The opening state and
-counter are cleared before reception resumes; an incomplete learning window is discarded. The effective fixed
+counter are cleared before reception resumes; an incomplete learning window is discarded. For the first 50 ms
+after TX, detection still runs but the reference does not track readings. This provisional interval covers the
+transient observed on one receiver and is not a guarantee for other hardware or conditions. The effective fixed
 level, including temporary changes, controls audio until a new reference is ready. Level 0 stays open and does not
 learn. Monitor still opens the audio, and a configured RX tone must match.
 

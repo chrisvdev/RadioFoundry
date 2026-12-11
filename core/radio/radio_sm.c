@@ -10639,8 +10639,9 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 				radio_adaptive_reset(&sm->adaptive_sql);
 				state = RADIO_ADAPTIVE_SQL_WAITING;
 			} else {
-				bool open = radio_adaptive_step(&sm->adaptive_sql, st.rssi_dbm, st.noise,
-								sm->view.tone_ok, sq);
+				bool track = now_ms - sm->tx_end_ms > RADIO_ADAPTIVE_TX_TRACK_HOLD_MS;
+				bool open = radio_adaptive_step_track(&sm->adaptive_sql, st.rssi_dbm, st.noise,
+								      sm->view.tone_ok, sq, track);
 				state = sm->adaptive_sql.ready ? RADIO_ADAPTIVE_SQL_ACTIVE : RADIO_ADAPTIVE_SQL_LEARNING;
 				if (state == RADIO_ADAPTIVE_SQL_ACTIVE) {
 					opens = open && !dual_peeking(sm) && !parked(&sm->view.ch);
