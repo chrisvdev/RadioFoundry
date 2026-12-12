@@ -594,6 +594,7 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 	}
 #endif
 #if CONFIG_ADAPTIVE_SQL
+	const char *adaptive_word = TR(TOP_CHIP_ADAPTIVE_SQL, "AS");
 	if (v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && v->ch.mode == RADIO_MODE_FM &&
 	    !v->am && !v->bcast && !v->hotspot && !v->monitor && v->squelch != 0 &&
 	    !v->aprs_tx && v->scan == 0 && !s->scanning &&
@@ -601,8 +602,8 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 #if CONFIG_DUAL_WATCH
 	    && !s->dual.on
 #endif
-	    && strip_fits(f, lx, rx, "SA"))
-		lx = gfx_text(f, lx + f->w, ty, "SA", sfg);
+	    && strip_fits(f, lx, rx, adaptive_word))
+		lx = gfx_text(f, lx + f->w, ty, adaptive_word, sfg);
 #endif
 	if (!titled)
 		return L->strip_h;

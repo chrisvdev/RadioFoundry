@@ -518,10 +518,11 @@ position in the list is its role. Each role has a press and a long press, and ea
 | Relearn SQL (23) | ADAPTIVE_SQL_RELEARN: discard the adaptive reference and wait to learn again | yes | yes |
 | Adaptive SQL toggle (24) | ADAPTIVE_SQL_TOGGLE: toggle the saved adaptive squelch setting, with an on/off toast or a save error | yes | yes |
 
-Both adaptive functions are offered with `CONFIG_ADAPTIVE_SQL`. The status strip shows `SA` after the mode and any
-existing status word when the adaptive squelch controls FM reception. Monitor, fixed mode, waiting, learning, scan,
-dual watch and transmission hide it. Existing status words, icons and titles have priority: SA is omitted when it
-does not fit or when a title shares the strip on a short display. Receiver sleep does not clear an active reference.
+Both adaptive functions are offered with `CONFIG_ADAPTIVE_SQL`. The status strip shows a localized abbreviation
+(`AS` in English, `SA` in Spanish) after the mode and any existing status word when the adaptive squelch controls FM
+reception. Monitor, fixed mode, waiting, learning, scan, dual watch and transmission hide it. Existing status words,
+icons and titles have priority: the abbreviation is omitted when it does not fit or when a title shares the strip on
+a short display. Receiver sleep does not clear an active reference.
 
 POWER, ZONE_UP, ZONE_DOWN, SCAN, SCAN_SKIP, MONITOR_TOGGLE, SPLIT, CALL_BACK, HOME_ZONE, COPY_VFO, VFO_TOGGLE and TALK_LABEL do the same on a press and a long
 press and work on any screen. LOCK also gets through while the keys are locked, to unlock them. TALK_TARGET opens the picker on

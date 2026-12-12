@@ -2319,6 +2319,7 @@ static void squelch_toggle_key_checks(void)
 static void squelch_strip_checks(void)
 {
 #if CONFIG_ADAPTIVE_SQL
+	lang_set(LANG_ENGLISH);
 	for (int g = 0; g < sim_geom_count; g++) {
 		sim_reset(&sim_geoms[g], SIM_MAP_K);
 		radio_view_t v = *sim_view();
@@ -2334,7 +2335,7 @@ static void squelch_strip_checks(void)
 			v.adaptive_sql = mode;
 			gfx_clear(0);
 			ui_draw_top(&v, &s, NULL, NULL);
-			bool shown = sim_text_bounds("SA", &x, &y, &w, &h);
+			bool shown = sim_text_bounds("AS", &x, &y, &w, &h);
 			if (mode != RADIO_ADAPTIVE_SQL_ACTIVE && shown) {
 				printf("FAIL adaptive strip early [%s]\n", sim_geoms[g].name);
 				fails++;
@@ -2364,8 +2365,41 @@ static void squelch_strip_checks(void)
 	int x, y, w, h;
 	gfx_clear(0);
 	ui_draw_top(&v, &s, NULL, NULL);
-	if (!sim_text_bounds("SA", &x, &y, &w, &h)) {
+	if (!sim_text_bounds("AS", &x, &y, &w, &h)) {
 		printf("FAIL adaptive strip on the inset display\n");
+		fails++;
+	}
+	const struct { int32_t code; const char *word; } languages[] = {
+		{ ('e' << 8) | 's', "SA" }, { ('f' << 8) | 'r', "SA" },
+		{ ('i' << 8) | 't', "SA" }, { ('z' << 8) | 'h', "自静" },
+	};
+	for (unsigned i = 0; i < sizeof languages / sizeof languages[0]; i++) {
+		uint8_t language = lang_find(languages[i].code);
+		if (!lang_built(language))
+			continue;
+		lang_set(language);
+		ui_layout_init();
+		gfx_clear(0);
+		ui_draw_top(&v, &s, NULL, NULL);
+		if (!sim_text_bounds(languages[i].word, &x, &y, &w, &h) ||
+		    sim_text_bounds("AS", &x, &y, &w, &h)) {
+			printf("FAIL adaptive strip [%s]\n", lang_code(language));
+			fails++;
+		}
+		char issues[SIM_LAYOUT_MAX][160];
+		int n = sim_layout_issues(issues, SIM_LAYOUT_MAX);
+		for (int j = 0; j < n; j++) {
+			printf("FAIL adaptive strip [%s]: %s\n", lang_code(language), issues[j]);
+			fails++;
+		}
+	}
+	lang_set(LANG_ENGLISH);
+	ui_layout_init();
+	gfx_clear(0);
+	ui_draw_top(&v, &s, NULL, NULL);
+	if (!sim_text_bounds("AS", &x, &y, &w, &h) ||
+	    sim_text_bounds("SA", &x, &y, &w, &h)) {
+		printf("FAIL adaptive strip switched back to English\n");
 		fails++;
 	}
 	v.split = RADIO_SPLIT_TALKAROUND;
@@ -2373,13 +2407,13 @@ static void squelch_strip_checks(void)
 	ui_draw_top(&v, &s, NULL, NULL);
 	int sx, sy, sw, sh;
 	if (!sim_text_bounds("DIR", &sx, &sy, &sw, &sh) ||
-	    !sim_text_bounds("SA", &x, &y, &w, &h) || x < sx + sw) {
+	    !sim_text_bounds("AS", &x, &y, &w, &h) || x < sx + sw) {
 		printf("FAIL adaptive strip alongside talkaround\n");
 		fails++;
 	}
 	v.split = RADIO_SPLIT_OFF;
 #define STRIP_HIDDEN() do { gfx_clear(0); ui_draw_top(&v, &s, NULL, NULL); \
-	if (sim_text_bounds("SA", &x, &y, &w, &h)) { \
+	if (sim_text_bounds("AS", &x, &y, &w, &h)) { \
 		printf("FAIL adaptive strip excluded at line %d\n", __LINE__); fails++; } } while (0)
 	v.monitor = true; STRIP_HIDDEN(); v.monitor = false;
 	v.squelch = 0; STRIP_HIDDEN(); v.squelch = 1;
@@ -2401,7 +2435,7 @@ static void squelch_strip_checks(void)
 	v.split = RADIO_SPLIT_TALKAROUND;
 	gfx_clear(0);
 	ui_draw_top(&v, &s, NULL, NULL);
-	if (sim_text_bounds("SA", &x, &y, &w, &h) ||
+	if (sim_text_bounds("AS", &x, &y, &w, &h) ||
 	    !sim_text_bounds("84%", &x, &y, &w, &h)) {
 		printf("FAIL adaptive strip crowded display priorities\n");
 		fails++;
@@ -2411,7 +2445,7 @@ static void squelch_strip_checks(void)
 	v.split = RADIO_SPLIT_OFF;
 	gfx_clear(0);
 	ui_draw_top(&v, &s, NULL, "Settings");
-	if (sim_text_bounds("SA", &x, &y, &w, &h) || !sim_text_bounds("Settings", &x, &y, &w, &h)) {
+	if (sim_text_bounds("AS", &x, &y, &w, &h) || !sim_text_bounds("Settings", &x, &y, &w, &h)) {
 		printf("FAIL adaptive strip merged title\n");
 		fails++;
 	}
