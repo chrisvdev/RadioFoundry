@@ -22,6 +22,11 @@
 #define UI_TALL_PX	200	// displays at least this high keep the whole status strip above a screen's title row
 #define UI_BANNER_TEXT	64	// two lines at the widest display class
 
+// RSSI 0 means no reading. The S meter uses the VHF/UHF reference of -93 dBm for S9.
+uint8_t ui_smeter_segments(int16_t dbm);
+uint8_t ui_smeter_bars(int16_t dbm);
+void ui_smeter_text(sbuf_t *b, int16_t dbm);
+
 // Banners (information-architecture.md 3, "Banners and interruptions"): over any screen, no focus change
 typedef enum {
 	UI_BANNER_NONE,

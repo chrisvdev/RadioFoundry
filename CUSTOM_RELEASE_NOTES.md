@@ -4,12 +4,11 @@
 
 ## Changes
 
-- Keep the adaptive squelch level selected in the quick editor and on Home while adaptive squelch is enabled,
-  including while the radio waits or learns. This makes the adaptive level easier to adjust.
-- Fixed squelch still controls reception during learning and other fixed fallbacks.
+- Show received signal strength in dBm and S units, with 11 segments from S1 to S9+20 and a numeric reading
+  for stronger signals.
+- Align the four status-bar signal bars with the S scale. The night theme remains red and monochrome displays
+  remain readable.
 
 ## Testing and limitations
 
-- The new editor behavior has not yet been tested on a radio.
-- The 50 ms protection after transmission remains provisional and may not cover every receiver or condition.
-  Adaptive squelch remains experimental.
+- The new meter has not yet been tested on a radio. S readings are approximate because the RSSI is not calibrated.

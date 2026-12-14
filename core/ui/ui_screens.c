@@ -292,13 +292,38 @@ void ui_bands_text(char *out, size_t len, bool tx)
 	}
 }
 
-static uint8_t rssi_bars(int16_t dbm)
+uint8_t ui_smeter_bars(int16_t dbm)
 {
-	if (dbm >= -88) return 4;
-	if (dbm >= -98) return 3;
-	if (dbm >= -108) return 2;
-	if (dbm >= -118) return 1;
+	if (dbm == 0) return 0;
+	if (dbm >= -93) return 4;
+	if (dbm >= -105) return 3;
+	if (dbm >= -123) return 2;
+	if (dbm >= -141) return 1;
 	return 0;
+}
+
+uint8_t ui_smeter_segments(int16_t dbm)
+{
+	if (dbm == 0 || dbm < -141) return 0;
+	if (dbm >= -73) return 11;
+	if (dbm >= -83) return 10;
+	if (dbm >= -93) return 9;
+	return (uint8_t)(1 + (dbm + 141) / 6);
+}
+
+void ui_smeter_text(sbuf_t *b, int16_t dbm)
+{
+	if (dbm == 0) {
+		sb_str(b, "--");
+		return;
+	}
+	sb_chr(b, 'S');
+	if (dbm > -93) {
+		sb_str(b, "9+");
+		sb_u32(b, (uint32_t)(dbm + 93), 1);
+	} else {
+		sb_u32(b, ui_smeter_segments(dbm), 1);
+	}
 }
 
 // The mode word: AM where an FM channel or the VFO is received in AM (the air band); a channel of another kind
@@ -501,7 +526,7 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 		}
 		int sw = bh + 4;
 		rx -= sw + f->w / 2;
-		gfx_icon_bars(rx, ty + f->ascent - bh - 1, sw, bh + 1, 4, rssi_bars(v->rssi_dbm), sfg, filled ? ui_col.idle : ui_col.line);
+		gfx_icon_bars(rx, ty + f->ascent - bh - 1, sw, bh + 1, 4, ui_smeter_bars(v->rssi_dbm), sfg, filled ? ui_col.idle : ui_col.line);
 #if CONFIG_GPS
 		if (s->gps != UI_GPS_NONE) {
 			const gps_glyph_t *g = gps_glyph(bh + 1);
@@ -1289,24 +1314,44 @@ static void draw_chips(const radio_view_t *v, const ui_state_t *s)
 		gfx_text(f, x, y, buf, ui_col.fg);
 }
 
-// RX signal meter: segments for -120 .. -60 dBm
 static void draw_meter(int x, int y, int w, int h, int16_t dbm)
 {
-	int seg = 10;
-	int pitch = w / seg;
-	int lit = (dbm + 120) * seg / 60;
-	if (lit < 0) lit = 0;
-	if (lit > seg) lit = seg;
-	if (dbm > -120 && lit == 0)
-		lit = 1;
-	for (int i = 0; i < seg; i++) {
+	int lit = ui_smeter_segments(dbm);
+	if (w < 11 || h <= 0)
+		return;
+	for (int i = 0; i < 11; i++) {
+		int left = i * w / 11, right = (i + 1) * w / 11;
+		int width = right - left;
+		if (width > 1)
+			width--;
 		if (i < lit)
-			gfx_fill(x + i * pitch, y, pitch - 1, h, ui_col.rx);
+			gfx_fill(x + left, y, width, h, i < 9 ? ui_col.rx : ui_col.tx);
 		else if (gfx_bpp() == 1)
-			gfx_rect(x + i * pitch, y, pitch - 1, h, ui_col.line);
+			gfx_rect(x + left, y, width, h, ui_col.line);
 		else
-			gfx_fill(x + i * pitch, y, pitch - 1, h, ui_col.line);
+			gfx_fill(x + left, y, width, h, ui_col.line);
 	}
+}
+
+static void meter_label(char *buf, size_t len, int16_t dbm)
+{
+	sbuf_t b;
+	sb_init(&b, buf, len);
+	ui_smeter_text(&b, dbm);
+	if (dbm != 0) {
+		sb_chr(&b, ' ');
+		sb_i32(&b, dbm);
+		sb_str(&b, " dBm");
+	}
+}
+
+static void draw_signal(int x, int y, int w, const font_t *f, int16_t dbm)
+{
+	char buf[32];
+	meter_label(buf, sizeof buf, dbm);
+	int tw = gfx_text_width(f, buf);
+	gfx_text(f, x + w - tw, y, buf, ui_col.fg);
+	draw_meter(x, y + f->h / 4, w - tw - f->w, f->h / 2, dbm);
 }
 
 // A hardware option the radio still needs from a person (board_hwopt_pending, hal_hwopt.h): what to do, on the home
@@ -2102,12 +2147,7 @@ static void draw_dmr_call(const radio_view_t *v, const ui_state_t *s)
 	}
 	if (y + L->small->h <= L->hint_y) {
 		int16_t dbm = d->rssi_dbm != 0 ? d->rssi_dbm : v->rssi_dbm;
-		sb_init(&b, buf, sizeof buf);
-		sb_i32(&b, dbm);
-		sb_str(&b, " dBm");
-		int tw = gfx_text_width(L->small, buf);
-		gfx_text(L->small, w - tw, y, buf, ui_col.fg);
-		draw_meter(0, y + L->small->h / 4, w - tw - L->small->w, L->small->h / 2, dbm);
+		draw_signal(0, y, w, L->small, dbm);
 	}
 	ui_draw_hint(d->state == RDMR_RX_OTHER ? TR(CALL_HINT_MON_DMON, "MON: digital monitor") :
 		TR(HINT_PTT_REPLIES, "PTT replies"), false);
@@ -2213,11 +2253,9 @@ static void draw_activity(const radio_view_t *v, const ui_state_t *s)
 			break;
 		}
 #endif
-		sb_i32(&b, v->rssi_dbm);
-		sb_str(&b, " dBm");
-		int tw = gfx_text_width(big, buf);
-		gfx_text(big, w - tw, y, buf, ui_col.fg);
-		draw_meter(0, y + big->h / 4, w - tw - big->w, big->h / 2, v->rssi_dbm);
+		meter_label(buf, sizeof buf, v->rssi_dbm);
+		const font_t *meter_font = gfx_text_width(big, buf) + big->w + 22 <= w ? big : sm;
+		draw_signal(0, y, w, meter_font, v->rssi_dbm);
 		if (!two)
 			break;
 #if CONFIG_AIR
@@ -2917,8 +2955,12 @@ static void dual_activity(const radio_view_t *v, const ui_state_t *s, int y, int
 			if (k)
 				sb_str(&b, TR(DUAL_STATE_MUTED, ", muted"));
 			int x = gfx_text(sm, 0, y, buf, ui_col.rx) + sm->w;
-			if (w - x >= 4 * sm->w)
-				draw_meter(x, y + sm->h / 4, w - x, sm->h / 2, d->pane[i].rssi_dbm);
+			int room = w - x;
+			meter_label(buf, sizeof buf, d->pane[i].rssi_dbm);
+			if (room >= gfx_text_width(sm, buf) + sm->w + 22)
+				draw_signal(x, y, room, sm, d->pane[i].rssi_dbm);
+			else if (room >= 11)
+				draw_meter(x, y + sm->h / 4, room, sm->h / 2, d->pane[i].rssi_dbm);
 			y += sm->h;
 			lines--;
 		}

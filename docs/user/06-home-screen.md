@@ -62,6 +62,11 @@ listen to), "Encrypted: not played" and "No codec: voice off". Hold **Monitor** 
 
 On FM, the activity region shows "Receiving" while the squelch is open, or "Squelch open" (monitor).
 
+The receive meter shows the signal in dBm and S units. The first nine segments run from S1 to S9; the last two
+mark S9+10 and S9+20. Stronger signals keep the full excess in the text, such as `S9+40`. The small signal icon
+in the status bar summarizes the same scale. In dual watch, the numeric readings appear when there is room.
+These readings are approximate because the radio's signal strength may not be calibrated.
+
 ## Transmitting
 
 While you hold **PTT**, the screen shows TALKING, the target, the timeslot and color code (DMR), the time on air and

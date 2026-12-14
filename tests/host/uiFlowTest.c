@@ -2873,6 +2873,122 @@ static void title_row_checks(void)
 	}
 }
 
+static void smeter_checks(void)
+{
+	for (int n = 1; n <= 9; n++) {
+		int dbm = -141 + (n - 1) * 6;
+		if (ui_smeter_segments(dbm) != n || ui_smeter_segments(dbm - 1) != n - 1) {
+			printf("FAIL S meter S%d threshold\n", n);
+			fails++;
+		}
+	}
+	static const struct { int16_t dbm; uint8_t segments, bars; const char *text; } cases[] = {
+		{ -142, 0, 0, "S0" }, { -141, 1, 1, "S1" },
+		{ -124, 3, 1, "S3" }, { -123, 4, 2, "S4" },
+		{ -106, 6, 2, "S6" }, { -105, 7, 3, "S7" },
+		{ -94, 8, 3, "S8" }, { -93, 9, 4, "S9" },
+		{ -92, 9, 4, "S9+1" }, { -84, 9, 4, "S9+9" },
+		{ -83, 10, 4, "S9+10" }, { -77, 10, 4, "S9+16" },
+		{ -74, 10, 4, "S9+19" }, { -73, 11, 4, "S9+20" },
+		{ -53, 11, 4, "S9+40" }, { 0, 0, 0, "--" },
+		{ INT16_MIN, 0, 0, "S0" }, { INT16_MAX, 11, 4, "S9+32860" },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		char text[24];
+		sbuf_t b;
+		sb_init(&b, text, sizeof text);
+		ui_smeter_text(&b, cases[i].dbm);
+		if (ui_smeter_segments(cases[i].dbm) != cases[i].segments ||
+		    ui_smeter_bars(cases[i].dbm) != cases[i].bars || strcmp(text, cases[i].text) != 0) {
+			printf("FAIL S meter %d: %s\n", cases[i].dbm, text);
+			fails++;
+		}
+	}
+	char err[300];
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		if (!sim_run("dlvfo:146520000 dlmode:fm fmrx expect:shows=S9+9_-84_dBm", err, sizeof err)) {
+			printf("FAIL S meter FM [%s]: %s\n", sim_geoms[g].name, err);
+			fails++;
+		}
+		radio_view_t v = *sim_view();
+		v.rssi_dbm = -77;
+		ui_draw_home(&v, &ui_st);
+		char label[] = "S9+16 -77 dBm";
+		const font_t *f = ui_layout.medium;
+		bool two = ui_layout.activity_h >= f->h + ui_layout.small->h;
+		if (!two)
+			f = ui_layout.small;
+		if (gfx_text_width(f, label) + f->w + 22 > gfx_width())
+			f = ui_layout.small;
+		int w = gfx_width() - gfx_text_width(f, label) - f->w;
+		int y = ui_layout.activity_y + f->h / 4;
+		if (w < 22 || gfx_get_pixel(0, y) != ui_col.rx ||
+		    gfx_get_pixel(9 * w / 11, y) != ui_col.tx ||
+		    gfx_get_pixel(10 * w / 11, y) != ui_col.line) {
+			printf("FAIL S meter segment colors [%s]\n", sim_geoms[g].name);
+			fails++;
+		}
+#if CONFIG_UI_COLOR
+		if (sim_geoms[g].bpp != 1) {
+			static const char *const themes[] = { "light", "high_contrast", "night" };
+			for (size_t t = 0; t < sizeof themes / sizeof themes[0]; t++) {
+				char script[100];
+				sim_reset(&sim_geoms[g], SIM_MAP_K);
+				snprintf(script, sizeof script, "theme:%s dlvfo:146520000 dlmode:fm fmrx", themes[t]);
+				if (!sim_run(script, err, sizeof err)) {
+					printf("FAIL S meter theme setup [%s]: %s\n", sim_geoms[g].name, err);
+					fails++;
+					continue;
+				}
+				v = *sim_view();
+				v.rssi_dbm = -77;
+				ui_draw_home(&v, &ui_st);
+				if (gfx_get_pixel(0, y) != ui_col.rx ||
+				    gfx_get_pixel(9 * w / 11, y) != ui_col.tx ||
+				    gfx_get_pixel(10 * w / 11, y) != ui_col.line) {
+					printf("FAIL S meter theme %s [%s]\n", themes[t], sim_geoms[g].name);
+					fails++;
+				}
+			}
+		}
+#endif
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		if (!sim_run("rx:9991234,91,g expect:shows=S9+22_-71_dBm", err, sizeof err)) {
+			printf("FAIL S meter DMR [%s]: %s\n", sim_geoms[g].name, err);
+			fails++;
+		}
+		v = *sim_view();
+		v.dmr.rssi_dbm = 0;
+		v.rssi_dbm = -77;
+		ui_draw_home(&v, &ui_st);
+		int tx, ty, tw, th;
+		if (!sim_text_bounds("S9+16 -77 dBm", &tx, &ty, &tw, &th)) {
+			printf("FAIL S meter DMR fallback [%s]\n", sim_geoms[g].name);
+			fails++;
+		}
+		v.rssi_dbm = 0;
+		ui_draw_home(&v, &ui_st);
+		if (!sim_text_bounds("--", &tx, &ty, &tw, &th)) {
+			printf("FAIL S meter unknown [%s]\n", sim_geoms[g].name);
+			fails++;
+		}
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		if (!sim_run("dlvfo:146520000 dlmode:fm mondown expect:shows=S8_-95_dBm", err, sizeof err)) {
+			printf("FAIL S meter monitor [%s]: %s\n", sim_geoms[g].name, err);
+			fails++;
+		}
+	}
+#if CONFIG_DUAL_WATCH
+	sim_reset(sim_geom_find("320x240"), SIM_MAP_K);
+	if (!sim_run("receivers:2 quick 7 ctx 3 5 ok rxa:9991234,91,g wait:300 "
+		     "expect:shows=S9+22_-71_dBm", err, sizeof err)) {
+		printf("FAIL S meter dual watch: %s\n", err);
+		fails++;
+	}
+#endif
+}
+
 #if CONFIG_UI_COLOR
 // The night theme lets nothing but red reach the eye: every pixel of these screens, on every color display class and
 // whatever the highlight color, has no green or blue (GPS systems and the emergency screen included)
@@ -3105,6 +3221,7 @@ int main(void)
 	volume_bar_checks();
 #endif
 	title_row_checks();
+	smeter_checks();
 #if CONFIG_UI_COLOR
 	night_checks();
 #endif

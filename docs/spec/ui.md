@@ -104,6 +104,13 @@ Text is shortened with a middle ellipsis only as a last resort (P5 allows it for
 - NXDN Home shows an ENC marker with the caller and destination when a scrambled call plays. It shows "Encrypted: not played" when
   the radio receives an encrypted call and holds its audio.
 
+The receive meter uses the existing RSSI in dBm and the VHF/UHF S9 reference of −93 dBm. It shows S0 below
+−141 dBm, S1 through S9 at 6 dB intervals, and `S9+N` above S9. Its 11 segments fill at S1 through S9,
+S9+10 and S9+20; the text keeps the excess above S9+20. The first nine use the RX color and the last two the
+TX color, with the night and monochrome palettes preserved. RSSI 0 means no reading and is shown as `--`.
+The status strip's four bars start at S1, S4, S7 and S9. In dual watch the meter keeps priority over its text
+when the receive row is narrow. RSSI and the derived S reading are approximate unless calibrated.
+
 `uiSim --ellipsis` (section 7) lists what is still shortened; `uiSim --layout` fails the build on a middle ellipsis
 with ordinary content.
 
