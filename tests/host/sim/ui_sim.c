@@ -1433,6 +1433,11 @@ static void load_channel(void)
 	view.split = RADIO_SPLIT_OFF;
 	view.split_ok = !ch_saved.rx_only && ch_saved.tx_hz != 0 && ch_saved.tx_hz != ch_saved.rx_hz;
 	view.squelch = 5;
+#if CONFIG_ADAPTIVE_SQL
+	view.adaptive_squelch = 5;
+	view.fixed_squelch_temp = false;
+	view.adaptive_squelch_temp = false;
+#endif
 	temp_target = 0;
 	view.dmr.hear_all_latch = false;	// the latch ends with the channel, as in the radio core
 	view.dmr.hear_all = view.monitor;
@@ -1643,8 +1648,23 @@ void radio_req_squelch(int8_t dir)
 	view.squelch = (uint8_t)(s < 0 ? 0 : s > 9 ? 9 : s);
 	if (!view.vfo)
 		set_temp(RADIO_TEMP_SQUELCH);
+#if CONFIG_ADAPTIVE_SQL
+	view.fixed_squelch_temp = !view.vfo;
+#endif
 	changed();
 }
+#if CONFIG_ADAPTIVE_SQL
+void radio_req_adaptive_squelch(int8_t dir)
+{
+	to_selected();
+	int s = view.adaptive_squelch + dir;
+	view.adaptive_squelch = (uint8_t)(s < 0 ? 0 : s > 9 ? 9 : s);
+	view.adaptive_squelch_temp = !view.vfo;
+	if (!view.vfo)
+		set_temp(RADIO_TEMP_SQUELCH);
+	changed();
+}
+#endif
 void radio_req_clear_temporary(void)
 {
 	to_selected();
@@ -1653,6 +1673,11 @@ void radio_req_clear_temporary(void)
 	view.ch = ch_saved;
 	view.power = board.power_default;
 	view.squelch = 5;
+#if CONFIG_ADAPTIVE_SQL
+	view.adaptive_squelch = 5;
+	view.fixed_squelch_temp = false;
+	view.adaptive_squelch_temp = false;
+#endif
 	view.temp = 0;
 	view.temporary = false;
 	view.split = RADIO_SPLIT_OFF;

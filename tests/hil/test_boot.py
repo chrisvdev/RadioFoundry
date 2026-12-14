@@ -99,6 +99,8 @@ def test_adaptive_squelch_view(radio):
     if channel["sql_mode"] == "adaptive":
         assert channel["sql_open_below"] == "adaptive", channel
     assert channel.get("truncated") != "1", channel
+    assert 0 <= as_int(channel["sql_fixed_level"]) <= 9, channel
+    assert 0 <= as_int(channel["sql_adaptive_level"]) <= 9, channel
     assert channel["sql_floor_valid"] in ("0", "1"), channel
     if channel["sql_floor_valid"] == "1":
         assert -32768 <= as_int(channel["sql_floor_rssi"]) <= 32767, channel

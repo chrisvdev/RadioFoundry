@@ -241,7 +241,9 @@ static void channel_section(const radio_view_t *v, dl_text_t *t)
 		v->adaptive_sql == RADIO_ADAPTIVE_SQL_WAITING ? "waiting" :
 		v->adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING ? "learning" :
 		v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE ? "adaptive" : "fixed");
-	bool valid = radio_diag_fm_squelch(v) && v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE;
+	dl_text(t, "sql_fixed_level=%u\nsql_adaptive_level=%u\n", v->squelch, v->adaptive_squelch);
+	bool valid = radio_diag_fm_squelch(v) && v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE &&
+		v->adaptive_squelch != 0;
 	dl_text(t, "sql_floor_valid=%u\n", valid);
 	if (valid) {
 		dl_text(t, "sql_floor_rssi=%d\nsql_floor_noise=%u\nsql_bucket=%u\n",

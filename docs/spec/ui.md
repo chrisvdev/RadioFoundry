@@ -524,6 +524,12 @@ reception. Monitor, fixed mode, waiting, learning, scan, dual watch and transmis
 icons and titles have priority: the abbreviation is omitted when it does not fit or when a title shares the strip on
 a short display. Receiver sleep does not clear an active reference.
 
+The FM squelch quick editor displays and changes the effective level: fixed while waiting, learning or using a fixed
+fallback, adaptive while adaptive reception controls the squelch. The localized FS/AS label identifies the mode and
+changes with it even while editing. Settings has separate fixed and adaptive defaults. A channel's quick changes are
+temporary; Save to channel writes each changed level as its radio-wide default, not into the channel. A VFO change
+updates that mode's default automatically. The temporary squelch bit covers either level.
+
 POWER, ZONE_UP, ZONE_DOWN, SCAN, SCAN_SKIP, MONITOR_TOGGLE, SPLIT, CALL_BACK, HOME_ZONE, COPY_VFO, VFO_TOGGLE and TALK_LABEL do the same on a press and a long
 press and work on any screen. LOCK also gets through while the keys are locked, to unlock them. TALK_TARGET opens the picker on
 a long press too. A monitor key given a press of its own loses its hold: its long press is nothing until set. A Monitor press with a hold

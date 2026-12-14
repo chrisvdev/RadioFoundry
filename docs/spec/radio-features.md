@@ -327,9 +327,10 @@ APRS reception use the fixed rule. Tuning and leaving those modes discard the re
 preserved through FM transmission on the same receive context, without sampling during TX. The opening state and
 counter are cleared before reception resumes; an incomplete learning window is discarded. For the first 50 ms
 after TX, detection still runs but the reference does not track readings. This provisional interval covers the
-transient observed on one receiver and is not a guarantee for other hardware or conditions. The effective fixed
-level, including temporary changes, controls audio until a new reference is ready. Level 0 stays open and does not
-learn. Monitor still opens the audio, and a configured RX tone must match.
+transient observed on one receiver and is not a guarantee for other hardware or conditions. Fixed and adaptive levels
+are independent. The fixed level, including temporary changes, controls audio until a new reference is ready.
+Fixed level 0 stays open and can prevent learning. Adaptive level 0 opens without learning when adaptive reception
+is allowed. Monitor still opens the audio, and a configured RX tone must match.
 
 The experimental reference is the mean of 40 valid 25 ms polls whose RSSI range is at most 8 and noise range at most
 12; an unstable window restarts and an unavailable noise reading resets the reference. Before and during the window,
@@ -346,10 +347,10 @@ thresholds are calibrated across receivers, so this mode can miss signals or ope
 The floor cannot track changes during TX. After reception resumes it adjusts only when closed and no candidate
 carrier is present; a large change during TX can cause missed signals or false openings.
 
-Changing from one nonzero level to another keeps an active reference and applies the new opening margin without
+Changing from one nonzero adaptive level to another keeps an active reference and applies the new opening margin without
 forcing a close. A pending opening count is cleared if reception is closed, so samples from the previous level do
-not count toward the new one. During the wait or learning, a level change restarts the fixed carrier check and
-learning window. Level 0 discards the reference; selecting a nonzero level starts the wait again.
+not count toward the new one. During the wait or learning, changing either level restarts the fixed carrier check and
+learning window. Adaptive level 0 discards the reference; selecting a nonzero adaptive level starts the wait again.
 
 The assignable **Adaptive SQL toggle** key changes the saved setting through the same service as Settings. The
 assignable **Relearn SQL** key discards the reference and starts the same fixed-level wait; it does not force

@@ -74,6 +74,7 @@ int main(void)
 	v.state = RS_IDLE;
 	v.sql_diag_valid = true;
 	v.squelch = 1;
+	v.adaptive_squelch = 4;
 	check_view(&v, "sql_open_below=84\n");
 	v.adaptive_sql = RADIO_ADAPTIVE_SQL_WAITING;
 	check_view(&v, "sql_open_below=84\n");
@@ -93,6 +94,9 @@ int main(void)
 	channel[t.len] = '\0';
 	CHECK(!t.full);
 	CHECK(strstr(channel, "sql_floor_valid=1\nsql_floor_rssi=-80\nsql_floor_noise=100\nsql_bucket=10\n") != NULL);
+	CHECK(strstr(channel, "sql_fixed_level=1\nsql_adaptive_level=4\n") != NULL);
+	v.adaptive_squelch = 0;
+	check_view(&v, "sql_floor_valid=0\n");
 	v.adaptive_sql = 0;
 	v.squelch = 9;
 	check_view(&v, "sql_open_below=60\n");

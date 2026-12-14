@@ -4030,9 +4030,9 @@ msgid "TX timeout"
 msgstr "发射超时"
 
 #: core/ui/ui_menus.c
-msgctxt "SET_LABEL_DEFAULT_SQUELCH"
-msgid "Default squelch"
-msgstr "默认静噪"
+msgctxt "SET_LABEL_DEFAULT_FIXED_SQUELCH"
+msgid "Default fixed squelch"
+msgstr "默认固定静噪"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_DEFAULT_POWER"
@@ -4098,6 +4098,11 @@ msgstr "单频中继 CW ID"
 msgctxt "SET_LABEL_ADAPTIVE_SQUELCH"
 msgid "Adaptive squelch"
 msgstr "自动静噪"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_ADAPTIVE_SQUELCH_LEVEL"
+msgid "Default adaptive squelch"
+msgstr "默认自动静噪"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_PRIVACY_KEY_TYPE"
@@ -5718,6 +5723,11 @@ msgstr "{复制到 VFO|到 VFO}"
 msgctxt "QUICK_LABEL_TX_FREQ"
 msgid "{TX freq|TXFreq}"
 msgstr "{发射频率|发频}"
+
+#: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_FIXED_SQL"
+msgid "FS"
+msgstr "固静"
 
 #: core/ui/ui_screens.c
 msgctxt "QUICK_LABEL_TONE_TX"

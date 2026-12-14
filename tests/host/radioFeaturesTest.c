@@ -2503,7 +2503,7 @@ static void test_adaptive_radio(void)
 	settings_end(now);
 	req(RREQ_RELOAD, 0);
 	run(100);
-	CHECK(sm.view.squelch == 0 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_FIXED && hw.audio);
+	CHECK(sm.view.squelch == 0 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_WAITING && hw.audio);
 	settings_begin()->adaptive_sql = 0;
 	settings_end(now);
 	req(RREQ_RELOAD, 0);
@@ -2569,14 +2569,14 @@ static void test_adaptive_radio(void)
 	CHECK(sm.adaptive_sql.samples <= 1);
 	req(RREQ_SQUELCH, -9);
 	run(100);
-	CHECK(sm.view.squelch == 0 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_FIXED && hw.audio);
+	CHECK(sm.view.squelch == 0 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_WAITING && hw.audio);
 	req(RREQ_SQUELCH, 1);
 	run(150);
 	CHECK(sm.view.squelch == 1 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING && !hw.audio);
 	run(1200);
 	CHECK(sm.adaptive_sql.ready);
-	req(RREQ_SQUELCH, -1);
-	req(RREQ_SQUELCH, 1);
+	req(RREQ_ADAPTIVE_SQUELCH, -5);
+	req(RREQ_ADAPTIVE_SQUELCH, 1);
 	CHECK(!sm.adaptive_sql.ready);
 	run(100);
 	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING);
@@ -2740,31 +2740,31 @@ static void test_adaptive_level_changes(void)
 	CHECK(sm.view.state == RS_IDLE && !hw.audio && sm.adaptive_sql.bucket == 0);
 	int32_t rssi_floor = sm.adaptive_sql.rssi_floor;
 	int32_t noise_floor = sm.adaptive_sql.noise_floor;
-	req(RREQ_SQUELCH, -4);
+	req(RREQ_ADAPTIVE_SQUELCH, -4);
 	run(100);
-	CHECK(sm.view.squelch == 1 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE);
+	CHECK(sm.view.squelch == 5 && sm.view.adaptive_squelch == 1 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE);
 	CHECK(sm.adaptive_sql.rssi_floor == rssi_floor && sm.adaptive_sql.noise_floor == noise_floor);
 	CHECK(sm.view.state == RS_RX && hw.audio);
-	req(RREQ_SQUELCH, 8);
+	req(RREQ_ADAPTIVE_SQUELCH, 8);
 	run(250);
-	CHECK(sm.view.squelch == 9 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && hw.audio);
+	CHECK(sm.view.squelch == 5 && sm.view.adaptive_squelch == 9 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && hw.audio);
 	CHECK(sm.adaptive_sql.rssi_floor == rssi_floor && sm.adaptive_sql.noise_floor == noise_floor);
 	hw.sig[0].dbm = -80;
 	hw.sig[0].noise = 100;
 	run(300);
 	CHECK(sm.view.state == RS_IDLE && !hw.audio);
-	req(RREQ_SQUELCH, -9);
+	req(RREQ_ADAPTIVE_SQUELCH, -9);
 	run(100);
-	CHECK(sm.view.squelch == 0 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_FIXED && hw.audio);
-	req(RREQ_SQUELCH, 1);
+	CHECK(sm.view.adaptive_squelch == 0 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && hw.audio);
+	req(RREQ_ADAPTIVE_SQUELCH, 1);
 	run(150);
-	CHECK(sm.view.squelch == 1 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING && !hw.audio);
+	CHECK(sm.view.adaptive_squelch == 1 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING && !hw.audio);
 
 	start();
 	settings_begin()->adaptive_sql = 1;
 	settings_end(now);
 	req(RREQ_RELOAD, 0);
-	req(RREQ_SQUELCH, -4);
+	req(RREQ_ADAPTIVE_SQUELCH, -4);
 	signal_on(0, 146520000, 100, no_tone);
 	hw.sig[0].dbm = -80;
 	run(1200);
@@ -2772,13 +2772,68 @@ static void test_adaptive_level_changes(void)
 	hw.sig[0].noise = 96;
 	run(25);
 	CHECK(sm.adaptive_sql.bucket == 2 && !sm.adaptive_sql.open);
-	req(RREQ_SQUELCH, 8);
+	req(RREQ_ADAPTIVE_SQUELCH, 8);
 	hw.sig[0].dbm = -69;
 	hw.sig[0].noise = 89;
 	run(25);
 	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && sm.adaptive_sql.bucket == 2 && !hw.audio);
 	run(50);
 	CHECK(sm.adaptive_sql.open && hw.audio);
+}
+
+static void test_separate_squelch_levels(void)
+{
+	start();
+	settings_t *p = settings_begin();
+	p->squelch = 7;
+	p->adaptive_squelch = 3;	// level 2
+	p->adaptive_sql = 1;
+	settings_end(now);
+	req(RREQ_RELOAD, 0);
+	run(1200);
+	CHECK(sm.view.squelch == 7 && sm.view.adaptive_squelch == 2 &&
+	      sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE);
+	req(RREQ_ADAPTIVE_SQUELCH, 1);
+	req(RREQ_SQUELCH, -1);
+	CHECK(sm.view.squelch == 6 && sm.view.adaptive_squelch == 3 &&
+	      sm.view.fixed_squelch_temp && sm.view.adaptive_squelch_temp);
+	run(100);
+	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE);
+	req(RREQ_ADAPTIVE_SQL_RELEARN, 0);
+	run(100);
+	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING && sm.view.squelch == 6);
+	run(1200);
+	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && sm.view.adaptive_squelch == 3);
+	req(RREQ_ADAPTIVE_SQUELCH, -9);
+	run(100);
+	CHECK(sm.view.adaptive_squelch == 0 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && hw.audio);
+	req(RREQ_ADAPTIVE_SQUELCH, 2);
+	run(1500);
+	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && !hw.audio);
+	req(RREQ_CLEAR_TEMP, 0);
+	run(100);
+	CHECK(sm.view.squelch == 7 && sm.view.adaptive_squelch == 2 &&
+	      !sm.view.fixed_squelch_temp && !sm.view.adaptive_squelch_temp);
+
+	req(RREQ_SQUELCH, -9);
+	req(RREQ_ADAPTIVE_SQL_RELEARN, 0);
+	run(1500);
+	CHECK(sm.view.squelch == 0 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_WAITING && hw.audio);
+	req(RREQ_SQUELCH, 7);
+	run(1500);
+	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && !hw.audio);
+
+	req(RREQ_ADAPTIVE_SQUELCH, 1);
+	req(RREQ_ZONE_POS, 1);
+	run(100);
+	CHECK(sm.view.squelch == 7 && sm.view.adaptive_squelch == 2 && !sm.view.adaptive_squelch_temp);
+	req(RREQ_VFO, 1);
+	run(100);
+	req(RREQ_ADAPTIVE_SQUELCH, 2);
+	run(100);
+	settings_t saved;
+	settings_read(&saved);
+	CHECK(sm.view.vfo && saved.adaptive_squelch == 5 && saved.squelch == 7);
 }
 
 static void test_fine_squelch(void)
@@ -6134,6 +6189,7 @@ int main(void)
 	test_adaptive_tx_resume();
 	test_adaptive_tx_transient();
 	test_adaptive_level_changes();
+	test_separate_squelch_levels();
 	test_fine_squelch();
 	test_dual_watch();
 #if CONFIG_DUAL_WATCH

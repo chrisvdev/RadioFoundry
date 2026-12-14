@@ -4028,9 +4028,9 @@ msgid "TX timeout"
 msgstr "Tiempo límite TX"
 
 #: core/ui/ui_menus.c
-msgctxt "SET_LABEL_DEFAULT_SQUELCH"
-msgid "Default squelch"
-msgstr "Squelch predet."
+msgctxt "SET_LABEL_DEFAULT_FIXED_SQUELCH"
+msgid "Default fixed squelch"
+msgstr "Squelch fijo predet."
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_DEFAULT_POWER"
@@ -4096,6 +4096,11 @@ msgstr "ID CW SFR"
 msgctxt "SET_LABEL_ADAPTIVE_SQUELCH"
 msgid "Adaptive squelch"
 msgstr "Squelch adaptativo"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_ADAPTIVE_SQUELCH_LEVEL"
+msgid "Default adaptive squelch"
+msgstr "Squelch adaptativo predet."
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_PRIVACY_KEY_TYPE"
@@ -5716,6 +5721,11 @@ msgstr "{Copiar a VFO|A VFO}"
 msgctxt "QUICK_LABEL_TX_FREQ"
 msgid "{TX freq|TXFreq}"
 msgstr "{Frec TX|FrecTX}"
+
+#: core/ui/ui_screens.c
+msgctxt "TOP_CHIP_FIXED_SQL"
+msgid "FS"
+msgstr "SF"
 
 #: core/ui/ui_screens.c
 msgctxt "QUICK_LABEL_TONE_TX"

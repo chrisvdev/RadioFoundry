@@ -516,9 +516,16 @@ static void set_temporary(radio_sm_t *sm)
 	if (sm->temp_power) {
 		t |= RADIO_TEMP_POWER;
 	}
-	if (sm->temp_squelch) {
+	if (sm->temp_squelch
+#if CONFIG_ADAPTIVE_SQL
+	    || sm->view.adaptive_squelch_temp
+#endif
+	) {
 		t |= RADIO_TEMP_SQUELCH;
 	}
+#if CONFIG_ADAPTIVE_SQL
+	sm->view.fixed_squelch_temp = sm->temp_squelch;
+#endif
 	if (!sm->view.vfo) {
 		bool tones = sm->view.split == RADIO_SPLIT_OFF;
 		if (sm->view.ch.bw != sm->base_bw) {
@@ -571,6 +578,10 @@ static bool clear_temporary(radio_sm_t *sm)
 	sm->ts_pending = 0;
 	sm->view.power = channel_power(&sm->view.ch);
 	sm->view.squelch = sm->base_squelch;
+#if CONFIG_ADAPTIVE_SQL
+	sm->view.adaptive_squelch_temp = false;
+	sm->view.adaptive_squelch = sm->base_adaptive_squelch;
+#endif
 	if (!sm->view.vfo) {
 		sm->view.ch.bw = sm->base_bw;
 		sm->view.ch.rx_tone = sm->base_rx_tone;
@@ -594,6 +605,10 @@ static inline __attribute__((always_inline)) void keep_save(radio_sm_t *sm, radi
 	k->power = sm->view.power;
 	k->temp_squelch = sm->temp_squelch;
 	k->squelch = sm->view.squelch;
+#if CONFIG_ADAPTIVE_SQL
+	k->temp_adaptive_squelch = sm->view.adaptive_squelch_temp;
+	k->adaptive_squelch = sm->view.adaptive_squelch;
+#endif
 	k->temp_ts = sm->temp_ts;
 	k->bw = ch->bw;
 	k->mode = ch->mode;
@@ -626,6 +641,12 @@ static inline __attribute__((always_inline)) void keep_load(radio_sm_t *sm, cons
 		sm->temp_squelch = true;
 		sm->view.squelch = k->squelch;
 	}
+#if CONFIG_ADAPTIVE_SQL
+	if (k->temp_adaptive_squelch) {
+		sm->view.adaptive_squelch_temp = true;
+		sm->view.adaptive_squelch = k->adaptive_squelch;
+	}
+#endif
 	if (!sm->view.vfo) {	// the VFO keeps its own settings
 		channel_t *ch = &sm->view.ch;
 		if (k->split != RADIO_SPLIT_OFF && sm->view.split_ok) {	// split_ok as the channel just loaded is (a
@@ -7966,6 +7987,11 @@ static void apply_prefs(radio_sm_t *sm, const settings_t *st)
 {
 #if CONFIG_ADAPTIVE_SQL
 	bool adaptive = st->adaptive_sql == 1;
+	uint8_t adaptive_level = st->adaptive_squelch >= 1 && st->adaptive_squelch <= 10 ?
+		st->adaptive_squelch - 1 : RADIO_SQUELCH_DEFAULT;
+	sm->base_adaptive_squelch = adaptive_level;
+	if (!sm->view.adaptive_squelch_temp)
+		sm->view.adaptive_squelch = adaptive_level;
 	if (sm->adaptive_enabled != adaptive) {
 		sm->adaptive_enabled = adaptive;
 		adaptive_reset(sm);
@@ -8221,6 +8247,12 @@ static void persist(radio_sm_t *sm, uint32_t now_ms)
 		st->squelch = sm->base_squelch;
 		sm->squelch_save = false;
 	}
+#if CONFIG_ADAPTIVE_SQL
+	if (sm->adaptive_squelch_save) {
+		st->adaptive_squelch = sm->base_adaptive_squelch + 1;
+		sm->adaptive_squelch_save = false;
+	}
+#endif
 #if CONFIG_DUAL_WATCH
 	uint8_t in_use = sm->vfo_idx;
 	vfo_use(sm, (uint8_t)!in_use);		// the other VFO into its own fields: swap, write, swap back
@@ -8884,6 +8916,10 @@ void radio_sm_init(radio_sm_t *sm, uint32_t now_ms)
 	sm->view.volume_step = RADIO_VOLUME_DEFAULT;
 	sm->base_squelch = RADIO_SQUELCH_DEFAULT;
 	sm->view.squelch = RADIO_SQUELCH_DEFAULT;
+#if CONFIG_ADAPTIVE_SQL
+	sm->base_adaptive_squelch = RADIO_SQUELCH_DEFAULT;
+	sm->view.adaptive_squelch = RADIO_SQUELCH_DEFAULT;
+#endif
 	settings_to_radio(&st, &sm->set);	// as saved (docs/spec/settings-store.md 3)
 #if CONFIG_DMR
 	sm->dmr_killed = (st.t3_kill & SETTINGS_T3_KILLED) != 0;	// a kill holds in a build without trunking too
@@ -9069,6 +9105,7 @@ enum {
 static const uint8_t req_flags[RREQ_COUNT] = {
 #if CONFIG_ADAPTIVE_SQL
 	[RREQ_ADAPTIVE_SQL_RELEARN] = RQ_ALERT,
+	[RREQ_ADAPTIVE_SQUELCH] = RQ_SELECTED,
 #endif
 	[RREQ_BEEP] = RQ_ALERT,
 	[RREQ_VIBRATE] = RQ_ALERT,
@@ -9352,11 +9389,10 @@ static void squelch_request(radio_sm_t *sm, const radio_req_t *req)
 		return;
 	}
 #if CONFIG_ADAPTIVE_SQL
-	if (!sm->adaptive_sql.ready || s == 0 || sm->view.squelch == 0) {
+	if (!sm->adaptive_sql.ready) {
 		adaptive_reset(sm);
-	} else if (!sm->adaptive_sql.open) {
-		// An opening candidate must be counted at the new level.
-		sm->adaptive_sql.bucket = 0;
+	} else {
+		sm->adaptive_fixed = (radio_squelch_t){ 0 };
 	}
 #endif
 	sm->view.squelch = (uint8_t)s;
@@ -9368,6 +9404,31 @@ static void squelch_request(radio_sm_t *sm, const radio_req_t *req)
 	set_temporary(sm);
 	changed(sm);
 }
+
+#if CONFIG_ADAPTIVE_SQL
+static void adaptive_squelch_request(radio_sm_t *sm, const radio_req_t *req)
+{
+	int level = sm->view.adaptive_squelch + req->arg;
+	if (level < 0)
+		level = 0;
+	else if (level > RADIO_SQUELCH_MAX)
+		level = RADIO_SQUELCH_MAX;
+	if (level == sm->view.adaptive_squelch)
+		return;
+	if (!sm->adaptive_sql.ready || level == 0 || sm->view.adaptive_squelch == 0)
+		adaptive_reset(sm);
+	else if (!sm->adaptive_sql.open)
+		sm->adaptive_sql.bucket = 0;
+	sm->view.adaptive_squelch = (uint8_t)level;
+	if (sm->view.vfo) {
+		sm->base_adaptive_squelch = (uint8_t)level;
+		sm->adaptive_squelch_save = true;
+	}
+	sm->view.adaptive_squelch_temp = level != sm->base_adaptive_squelch;
+	set_temporary(sm);
+	changed(sm);
+}
+#endif
 
 static void clear_temp_request(radio_sm_t *sm, bool busy, uint32_t now_ms)
 {
@@ -9789,8 +9850,9 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 	case RREQ_VOLUME_HOLD: sm->vol_hold = req->arg != 0; break;
 	case RREQ_SQUELCH: squelch_request(sm, req); break;
 #if CONFIG_ADAPTIVE_SQL
+	case RREQ_ADAPTIVE_SQUELCH: adaptive_squelch_request(sm, req); break;
 	case RREQ_ADAPTIVE_SQL_RELEARN:
-		if (adaptive_allowed(sm) && sm->view.squelch != 0) {
+		if (adaptive_allowed(sm) && sm->view.adaptive_squelch != 0) {
 			adaptive_reset(sm);
 			changed(sm);
 		}
@@ -10349,7 +10411,7 @@ static bool adaptive_allowed(const radio_sm_t *sm)
 
 static bool adaptive_tx_allowed(const radio_sm_t *sm)
 {
-	return adaptive_context_allowed(sm) && sm->view.squelch != 0 &&
+	return adaptive_context_allowed(sm) && sm->view.adaptive_squelch != 0 &&
 		(sm->view.state == RS_TX ||
 		 (sm->view.state == RS_TX_DENIED && sm->view.tx_deny == TXDENY_TIMEOUT));
 }
@@ -10619,8 +10681,9 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	uint8_t need = close_need(sm, &st, sq);		// for the close below
 #if CONFIG_ADAPTIVE_SQL
 	if (adaptive_allowed(sm)) {
-		if (sm->adaptive_level != sq) {
-			if (!sm->adaptive_sql.ready || sq == 0 || sm->adaptive_level == 0) {
+		uint8_t adaptive_sq = sm->view.adaptive_squelch;
+		if (sm->adaptive_level != adaptive_sq) {
+			if (!sm->adaptive_sql.ready || adaptive_sq == 0 || sm->adaptive_level == 0) {
 				adaptive_reset(sm);
 			} else {
 				sm->adaptive_fixed = (radio_squelch_t){ 0 };
@@ -10628,10 +10691,16 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 					sm->adaptive_sql.bucket = 0;
 				}
 			}
-			sm->adaptive_level = sq;
+			sm->adaptive_level = adaptive_sq;
 		}
 		uint8_t state = RADIO_ADAPTIVE_SQL_FIXED;
-		if (sq != 0) {
+		if (adaptive_sq == 0) {
+			opens = sm->view.tone_ok && !dual_peeking(sm) && !parked(&sm->view.ch);
+			holds = sm->view.tone_ok;
+			need = 1;
+			sql.fast = false;
+			state = RADIO_ADAPTIVE_SQL_ACTIVE;
+		} else {
 			radio_squelch_read_t carrier = radio_squelch_read_below(sq, st.noise, true, open_below);
 			bool busy = radio_squelch_step(&sm->adaptive_fixed, carrier, RADIO_POLL_MS);
 			if (!sm->adaptive_sql.ready && (busy || st.noise == UINT8_MAX ||
@@ -10641,7 +10710,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 			} else {
 				bool track = now_ms - sm->tx_end_ms > RADIO_ADAPTIVE_TX_TRACK_HOLD_MS;
 				bool open = radio_adaptive_step_track(&sm->adaptive_sql, st.rssi_dbm, st.noise,
-								      sm->view.tone_ok, sq, track);
+								      sm->view.tone_ok, adaptive_sq, track);
 				state = sm->adaptive_sql.ready ? RADIO_ADAPTIVE_SQL_ACTIVE : RADIO_ADAPTIVE_SQL_LEARNING;
 				if (state == RADIO_ADAPTIVE_SQL_ACTIVE) {
 					opens = open && !dual_peeking(sm) && !parked(&sm->view.ch);

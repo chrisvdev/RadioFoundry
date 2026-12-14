@@ -6082,6 +6082,29 @@ static void test_ui_settings(void)
 	CHECK(sv.squelch == sq && cp_writes == w + 1);
 	req(RREQ_CLEAR_TEMP, 0);
 	run(20);
+#if CONFIG_ADAPTIVE_SQL
+	CHECK(ui_svc_setting_set(UI_SET_ADAPTIVE_SQUELCH_LEVEL, 4));
+	run(100);
+	req(RREQ_ADAPTIVE_SQUELCH, -2);
+	run(20);
+	CHECK(sm.view.adaptive_squelch == 2 && sm.view.adaptive_squelch_temp &&
+	      !sm.view.fixed_squelch_temp && ui_svc_save_channel());
+	storage_job_poll();
+	settings_read(&sv);
+	CHECK(sv.squelch == sq && sv.adaptive_squelch == 3);
+	run(100);
+	CHECK(sm.view.squelch == sq && sm.view.adaptive_squelch == 2 && !sm.view.temporary);
+	req(RREQ_SQUELCH, 1);
+	req(RREQ_ADAPTIVE_SQUELCH, 1);
+	run(20);
+	CHECK(sm.view.fixed_squelch_temp && sm.view.adaptive_squelch_temp);
+	CHECK(ui_svc_save_channel());
+	storage_job_poll();
+	run(100);
+	settings_read(&sv);
+	CHECK(sv.squelch == sq + 1 && sv.adaptive_squelch == 4);
+	CHECK(sm.view.squelch == sq + 1 && sm.view.adaptive_squelch == 3 && !sm.view.temporary);
+#endif
 	// Every temporary change goes into the channel: power, bandwidth, both tones, the mode
 	req(RREQ_ZONE_POS, 0);			// channel 1, FM simplex
 	run(50);
@@ -6934,7 +6957,7 @@ static void test_factory_reset(void)
 	CHECK(settings_flush());
 	n_ev = 0;
 	CHECK(ui_svc_factory_reset());
-	sim_flash_cut_after(452);	// the settings records (page 1: 192 + 4 bytes, page 0: 252 + 4, rounded up as the sizes are) go in, the native erase fails
+	sim_flash_cut_after(sizeof(settings_t) + 40);	// both settings records fit; the native erase fails
 	storage_job_poll();
 	sim_flash_power_on();
 	CHECK(n_ev == 1 && strstr(tr_en(last_ev.why), "native") != NULL);

@@ -1369,8 +1369,15 @@ static void quick_change(uint8_t kind, int8_t dir)
 		radio_req_power(dir);
 		break;
 	case QT_SQUELCH:
-		if ((dir > 0 && view->squelch < 9) || (dir < 0 && view->squelch > 0))
-			radio_req_squelch(dir);
+		if ((dir > 0 && radio_view_squelch_level(view) < 9) ||
+		    (dir < 0 && radio_view_squelch_level(view) > 0)) {
+#if CONFIG_ADAPTIVE_SQL
+			if (radio_view_adaptive_squelch(view))
+				radio_req_adaptive_squelch(dir);
+			else
+#endif
+				radio_req_squelch(dir);
+		}
 		break;
 	case QT_TONE:
 		ui_st.tone_edit = tones_step(&ui_st.tone_edit, dir);
@@ -1621,8 +1628,18 @@ bool ui_quick_key(const input_event_t *ev)
 	}
 	if (d >= 0 && (press || ev->gesture == GESTURE_LONG)) {
 		if (ui_st.quick_edit && kind == QT_SQUELCH) {
-			for (int n = d - view->squelch; n != 0; n += n > 0 ? -1 : 1)
-				radio_req_squelch(n > 0 ? 1 : -1);
+			int n = d - radio_view_squelch_level(view);
+#if CONFIG_ADAPTIVE_SQL
+			bool adaptive = radio_view_adaptive_squelch(view);
+#endif
+			for (; n != 0; n += n > 0 ? -1 : 1) {
+#if CONFIG_ADAPTIVE_SQL
+				if (adaptive)
+					radio_req_adaptive_squelch(n > 0 ? 1 : -1);
+				else
+#endif
+					radio_req_squelch(n > 0 ? 1 : -1);
+			}
 			ui_st.quick_edit = false;
 		} else if (ui_st.quick_edit && kind == QT_SPLIT) {
 			if (ui_st.entry_len >= UI_ENTRY_MAX)
@@ -2331,7 +2348,7 @@ void ui_app_key(const input_event_t *ev)
 			return;
 		}
 		case ACT_ADAPTIVE_SQL_RELEARN:
-			if (view->adaptive_sql == RADIO_ADAPTIVE_SQL_FIXED || view->squelch == 0)
+			if (view->adaptive_sql == RADIO_ADAPTIVE_SQL_FIXED || view->adaptive_squelch == 0)
 				ui_toast(TR(SQL_WHY_RELEARN_UNAVAILABLE, "SQL relearn unavailable"));
 			else if (!radio_req_adaptive_sql_relearn())
 				ui_toast(TR(SQL_TOAST_RELEARN_FAILED, "SQL relearn failed: try again"));

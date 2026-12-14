@@ -6893,7 +6893,7 @@ static const set_item_t s_display[] = {
 static const set_item_t s_talk[] = {
 	NUMBER(TRN(SET_LABEL_REPLY_WINDOW, "Reply window"), NULL, UI_SET_REPLY_S, 0, 30, 1, " s"),
 	LIST(TRN(SET_LABEL_TX_TIMEOUT, "TX timeout"), "TOT", UI_SET_TOT_S, v_tot, n_tot),
-	NUMBER(TRN(SET_LABEL_DEFAULT_SQUELCH, "Default squelch"), NULL, UI_SET_SQUELCH, 0, 9, 1, NULL),
+	NUMBER(TRN(SET_LABEL_DEFAULT_FIXED_SQUELCH, "Default fixed squelch"), NULL, UI_SET_SQUELCH, 0, 9, 1, NULL),
 	// The range is the board's levels (set_range): 15 only sizes the row
 	NUMBER(TRN(SET_LABEL_DEFAULT_POWER, "Default power"), "transmit TX power level watts master",
 		UI_SET_MASTER_POWER, 0, 15, 1, NULL),
@@ -6926,6 +6926,8 @@ static const set_item_t s_talk[] = {
 #endif
 #if CONFIG_ADAPTIVE_SQL
 	TOGGLE(TRN(SET_LABEL_ADAPTIVE_SQUELCH, "Adaptive squelch"), "experimental FM noise", UI_SET_ADAPTIVE_SQL),
+	NUMBER(TRN(SET_LABEL_ADAPTIVE_SQUELCH_LEVEL, "Default adaptive squelch"), NULL,
+		UI_SET_ADAPTIVE_SQUELCH_LEVEL, 0, 9, 1, NULL),
 #endif
 };
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY

@@ -596,7 +596,7 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 #if CONFIG_ADAPTIVE_SQL
 	const char *adaptive_word = TR(TOP_CHIP_ADAPTIVE_SQL, "AS");
 	if (v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && v->ch.mode == RADIO_MODE_FM &&
-	    !v->am && !v->bcast && !v->hotspot && !v->monitor && v->squelch != 0 &&
+	    !v->am && !v->bcast && !v->hotspot && !v->monitor &&
 	    !v->aprs_tx && v->scan == 0 && !s->scanning &&
 	    (v->state == RS_IDLE || v->state == RS_RX || v->state == RS_TX_DENIED)
 #if CONFIG_DUAL_WATCH
@@ -1218,7 +1218,7 @@ static void draw_chips(const radio_view_t *v, const ui_state_t *s)
 		if (v->am) {
 			sb_init(&b, buf, sizeof buf);
 			sb_str(&b, "SQ");
-			sb_u32(&b, v->squelch, 1);
+			sb_u32(&b, radio_view_squelch_level(v), 1);
 			if (x + gfx_text_width(f, buf) <= w)
 				gfx_text(f, x, y, buf, ui_col.fg);
 		}
@@ -1284,7 +1284,7 @@ static void draw_chips(const radio_view_t *v, const ui_state_t *s)
 	x = gfx_text(f, x, y, ui_power_name(v->power, v->ch.tx_hz), pw_temp ? ui_col.warn : ui_col.fg) + f->w;
 	sb_init(&b, buf, sizeof buf);
 	sb_str(&b, "SQ");
-	sb_u32(&b, v->squelch, 1);
+	sb_u32(&b, radio_view_squelch_level(v), 1);
 	if (x + gfx_text_width(f, buf) <= w)
 		gfx_text(f, x, y, buf, ui_col.fg);
 }
@@ -3708,9 +3708,18 @@ bool ui_quick_tile(int tile, const radio_view_t *v, const ui_state_t *s, char *l
 		sb_str(&b, ui_power_name(v->power, v->ch.tx_hz));
 		return true;
 	case QT_SQUELCH:
+#if CONFIG_ADAPTIVE_SQL
+		if (v->ch.mode == RADIO_MODE_FM && !v->am && !v->bcast) {
+			sb_str(&b, radio_view_adaptive_squelch(v) ? TR(TOP_CHIP_ADAPTIVE_SQL, "AS") :
+				TR(TOP_CHIP_FIXED_SQL, "FS"));
+			sb_chr(&b, ' ');
+		}
+		if (radio_view_adaptive_squelch(v) ? v->adaptive_squelch_temp : v->fixed_squelch_temp)
+#else
 		if (v->temp & RADIO_TEMP_SQUELCH)
+#endif
 			sb_str(&b, GLYPH_DOT);
-		sb_u32(&b, v->squelch, 1);
+		sb_u32(&b, radio_view_squelch_level(v), 1);
 		return true;
 	case QT_TONE: {
 		if (!CONFIG_SUBTONE)
@@ -4026,7 +4035,7 @@ void ui_draw_diag(const radio_view_t *v, uint32_t keys, int32_t enc_total, uint8
 	y += f->h;
 
 #if CONFIG_ADAPTIVE_SQL
-	if (radio_diag_fm_squelch(v) && v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE) {
+	if (radio_diag_fm_squelch(v) && v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && v->adaptive_squelch != 0) {
 		sb_init(&b, buf, sizeof buf);
 		sb_str(&b, "R ");
 		if (v->adaptive_rssi_floor < 0)

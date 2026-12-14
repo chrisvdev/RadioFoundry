@@ -214,6 +214,7 @@ typedef enum {
 	RREQ_SPLIT,		// arg: RADIO_SPLIT_*
 #if CONFIG_ADAPTIVE_SQL
 	RREQ_ADAPTIVE_SQL_RELEARN,
+	RREQ_ADAPTIVE_SQUELCH,
 #endif
 #if CONFIG_RADIO_DETOUR
 	RREQ_DETOUR,		// a detour: arg RADIO_DETOUR_MARK (arg2: backstop ms) or _RETURN
@@ -274,6 +275,10 @@ typedef struct {
 	bool valid;
 	bool temp_power, temp_squelch;
 	uint8_t power, squelch, temp_ts;
+#if CONFIG_ADAPTIVE_SQL
+	bool temp_adaptive_squelch;
+	uint8_t adaptive_squelch;
+#endif
 	uint8_t bw, mode, color_code, timeslot;
 	subtone_t rx_tone, tx_tone;
 	uint8_t split;			// talkaround or reverse
@@ -361,6 +366,8 @@ typedef struct {
 	radio_adaptive_squelch_t adaptive_sql;
 	radio_squelch_t adaptive_fixed;
 	uint8_t adaptive_level;
+	uint8_t base_adaptive_squelch;
+	bool adaptive_squelch_save;
 	bool adaptive_enabled;
 #endif
 #if CONFIG_DMR

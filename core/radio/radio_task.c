@@ -719,6 +719,7 @@ void radio_req_monitor_held_up(void) { post(RREQ_MONITOR, 2, pdMS_TO_TICKS(50));
 void radio_req_power(int8_t dir) { post(RREQ_POWER, dir, 0); }
 void radio_req_squelch(int8_t dir) { post(RREQ_SQUELCH, dir, 0); }
 #if CONFIG_ADAPTIVE_SQL
+void radio_req_adaptive_squelch(int8_t dir) { post(RREQ_ADAPTIVE_SQUELCH, dir, 0); }
 bool radio_req_adaptive_sql_relearn(void)
 {
 	radio_req_t req = { .type = RREQ_ADAPTIVE_SQL_RELEARN };

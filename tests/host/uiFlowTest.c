@@ -2316,6 +2316,56 @@ static void squelch_toggle_key_checks(void)
 #endif
 }
 
+static void squelch_editor_mode_checks(void)
+{
+#if CONFIG_ADAPTIVE_SQL
+	sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+	sim_adaptive_sql(RADIO_ADAPTIVE_SQL_ACTIVE);
+	ui_app_tick(sim_view(), sim_now());
+	char err[300] = "";
+	if (!sim_run("quick 2 up", err, sizeof err) ||
+	    sim_view()->adaptive_squelch != 6 || sim_view()->squelch != 5) {
+		printf("FAIL adaptive editor adjustment: %s\n", err);
+		fails++;
+	}
+	sim_adaptive_sql(RADIO_ADAPTIVE_SQL_LEARNING);
+	ui_app_tick(sim_view(), sim_now());
+	if (!sim_run("up", err, sizeof err) ||
+	    sim_view()->adaptive_squelch != 6 || sim_view()->squelch != 6) {
+		printf("FAIL adaptive editor fallback: %s\n", err);
+		fails++;
+	}
+	char label[32], value[32];
+	if (!ui_quick_tile(1, sim_view(), &ui_st, label, sizeof label, value, sizeof value) ||
+	    strstr(value, "FS") == NULL) {
+		printf("FAIL fixed editor label: %s\n", value);
+		fails++;
+	}
+	sim_adaptive_sql(RADIO_ADAPTIVE_SQL_ACTIVE);
+	if (!ui_quick_tile(1, sim_view(), &ui_st, label, sizeof label, value, sizeof value) ||
+	    strstr(value, "AS") == NULL) {
+		printf("FAIL adaptive editor label: %s\n", value);
+		fails++;
+	}
+	radio_view_t v = *sim_view();
+	v.squelch = 1;
+	v.adaptive_squelch = 8;
+	int x, y, w, h;
+	gfx_clear(0);
+	ui_draw_home(&v, &ui_st);
+	if (!sim_text_bounds("SQ8", &x, &y, &w, &h)) {
+		printf("FAIL adaptive level on home\n");
+		fails++;
+	}
+	ui_app_tick(sim_view(), sim_now());
+	if (!sim_run("9", err, sizeof err) ||
+	    sim_view()->adaptive_squelch != 9 || sim_view()->squelch != 6) {
+		printf("FAIL adaptive editor numeric input: %s\n", err);
+		fails++;
+	}
+#endif
+}
+
 static void squelch_strip_checks(void)
 {
 #if CONFIG_ADAPTIVE_SQL
@@ -2416,7 +2466,14 @@ static void squelch_strip_checks(void)
 	if (sim_text_bounds("AS", &x, &y, &w, &h)) { \
 		printf("FAIL adaptive strip excluded at line %d\n", __LINE__); fails++; } } while (0)
 	v.monitor = true; STRIP_HIDDEN(); v.monitor = false;
-	v.squelch = 0; STRIP_HIDDEN(); v.squelch = 1;
+	v.squelch = 0;
+	gfx_clear(0);
+	ui_draw_top(&v, &s, NULL, NULL);
+	if (!sim_text_bounds("AS", &x, &y, &w, &h)) {
+		printf("FAIL adaptive strip with fixed level zero\n");
+		fails++;
+	}
+	v.squelch = 1;
 	v.ch.mode = RADIO_MODE_DMR; STRIP_HIDDEN(); v.ch.mode = RADIO_MODE_FM;
 	v.am = true; STRIP_HIDDEN(); v.am = false;
 	v.bcast = true; STRIP_HIDDEN(); v.bcast = false;
@@ -2927,6 +2984,7 @@ int main(void)
 	squelch_diag_checks();
 	squelch_relearn_key_checks();
 	squelch_toggle_key_checks();
+	squelch_editor_mode_checks();
 	squelch_strip_checks();
 	dark_key_checks();
 #if CONFIG_VOLUME_BAR

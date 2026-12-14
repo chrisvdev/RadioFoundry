@@ -509,6 +509,9 @@ typedef struct {
 				// after a voice peak hold); 0 none yet
 #if CONFIG_ADAPTIVE_SQL
 	uint8_t adaptive_sql;	// RADIO_ADAPTIVE_SQL_*
+	uint8_t adaptive_squelch;
+	bool adaptive_squelch_temp;
+	bool fixed_squelch_temp;
 #if CONFIG_DIAG || CONFIG_DEBUGLINK
 	int16_t adaptive_rssi_floor;
 	uint8_t adaptive_noise_floor, adaptive_bucket;
@@ -600,6 +603,25 @@ typedef struct {
 	radio_detour_view_t detour;
 #endif
 } radio_view_t;
+
+static inline bool radio_view_adaptive_squelch(const radio_view_t *v)
+{
+#if CONFIG_ADAPTIVE_SQL
+	return v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE;
+#else
+	(void)v;
+	return false;
+#endif
+}
+
+static inline uint8_t radio_view_squelch_level(const radio_view_t *v)
+{
+#if CONFIG_ADAPTIVE_SQL
+	if (radio_view_adaptive_squelch(v))
+		return v->adaptive_squelch;
+#endif
+	return v->squelch;
+}
 
 // view.temp bits
 #define RADIO_TEMP_POWER	0x01u
@@ -724,6 +746,7 @@ void radio_req_monitor_held_up(void);
 void radio_req_power(int8_t dir);		// temporary change of power level, wraps
 void radio_req_squelch(int8_t dir);
 #if CONFIG_ADAPTIVE_SQL
+void radio_req_adaptive_squelch(int8_t dir);
 bool radio_req_adaptive_sql_relearn(void);
 #endif
 void radio_req_clear_temporary(void);		// BACK on Home: revert temporary changes

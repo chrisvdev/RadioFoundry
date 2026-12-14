@@ -355,6 +355,9 @@ without a current applicable FM reading. When built, `sql_mode` is `fixed`, `wai
 `unavailable`; during scan it is `fixed`. The `channel` section has `sql_floor_valid` and, when valid, the learned
 `sql_floor_rssi`, `sql_floor_noise` and current `sql_bucket`. The RX tone,
 monitor, hysteresis and close timing also affect reception; see [radio-features.md](radio-features.md) 3.5.
+With adaptive squelch built, `sql_fixed_level` and `sql_adaptive_level` in `channel` give the separate current levels.
+The core's `squelch` remains the fixed level, and the temporary squelch bit marks a change to either level.
+Adaptive level 0 reports `sql_mode=adaptive` without a valid learned floor.
 
 | # | Section | Keys |
 |---|---|---|
