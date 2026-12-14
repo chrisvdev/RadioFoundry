@@ -530,6 +530,11 @@ source = ["drivers/input/anytone_mic", "drivers/input/serialmic", "hal/hal_input
 switch = "UI_SETTINGS"
 spec = "docs/spec/ui.md"
 
+[feature.smeter_adjust]
+switch = "SMETER_ADJUST"
+spec = "docs/spec/ui.md"
+manual = "With a known signal, check each band's S-meter offset and smoothing, and confirm the displayed dBm stays unchanged."
+
 [feature.diag]
 switch = "DIAG"
 spec = "docs/spec/ui.md"

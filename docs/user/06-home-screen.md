@@ -67,6 +67,15 @@ mark S9+10 and S9+20. Stronger signals keep the full excess in the text, such as
 in the status bar summarizes the same scale. In dual watch, the numeric readings appear when there is room.
 These readings are approximate because the radio's signal strength may not be calibrated.
 
+To adjust the S meter against a known signal, set **Settings > Advanced > S meter VHF offset** or
+**S meter UHF offset**. Each offset ranges from -30 to +30 dB. Increase it when the S reading is too low, or
+decrease it when the reading is too high. For example, a -10 dB offset makes a -77 dBm reading show S9+6.
+Use a known signal on each band; this adjustment does not guarantee accuracy at other signal levels.
+
+The offset changes only the S reading and bars, not the displayed dBm or the squelch. **Settings > Display >
+Smooth S meter** is on by default. It makes the indication rise immediately and fall gradually; turn it off
+to follow the signal without this smoothing.
+
 ## Transmitting
 
 While you hold **PTT**, the screen shows TALKING, the target, the timeslot and color code (DMR), the time on air and

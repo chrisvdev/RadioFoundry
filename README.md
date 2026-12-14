@@ -22,7 +22,8 @@ lo usará bajo su propia responsabilidad: no he validado estos cambios en ellas.
 
 Esta versión incluye una escala de squelch FM fijo ajustada para el DM-32UV y un squelch adaptativo **experimental**,
 desactivado por defecto. Los niveles van de 0 a 9; el 0 deja abierto el squelch, el 1 es el más sensible y los
-números mayores son menos sensibles. El mismo nivel controla ambos modos, pero sus sensibilidades no son equivalentes.
+números mayores son menos sensibles. Los modos fijo y adaptativo tienen niveles independientes porque sus
+sensibilidades no son equivalentes.
 El adaptativo puede abrirse con ruido, perder señales débiles o no cerrar correctamente. Los ajustes fijo y adaptativo
 funcionaron bien en las pruebas del propietario con una radio. La conservación de la referencia adaptativa después de
 transmitir pasó pruebas en computadora, pero **todavía no se probó en la radio**.

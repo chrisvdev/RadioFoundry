@@ -3,6 +3,7 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 ChrisVDev
 
+import importlib.util
 import pathlib
 import subprocess
 import sys
@@ -10,6 +11,31 @@ import tempfile
 import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "tools/custom_release_notes.py"
+BOARD_SCRIPT = SCRIPT.with_name("custom_release_board.py")
+spec = importlib.util.spec_from_file_location("custom_release_board", BOARD_SCRIPT)
+board_module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(board_module)
+
+
+class ReleaseBoardTest(unittest.TestCase):
+    def test_exactly_one_valid_board(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            with self.assertRaisesRegex(ValueError, "found 0"):
+                board_module.release_board(root)
+            board = root / "boards" / "example"
+            board.mkdir(parents=True)
+            (board / "custom-release").touch()
+            with self.assertRaisesRegex(ValueError, "Invalid"):
+                board_module.release_board(root)
+            (board / "board.mk").touch()
+            self.assertEqual(board_module.release_board(root), "example")
+            other = root / "boards" / "other"
+            other.mkdir()
+            (other / "custom-release").touch()
+            (other / "board.mk").touch()
+            with self.assertRaisesRegex(ValueError, "found 2"):
+                board_module.release_board(root)
 
 
 class ReleaseNotesTest(unittest.TestCase):

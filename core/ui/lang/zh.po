@@ -4015,6 +4015,11 @@ msgid "Hint row"
 msgstr "提示行"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_SMETER_SMOOTH"
+msgid "Smooth S meter"
+msgstr "信号表平均"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"
 msgid "Language"
 msgstr "语言"
@@ -4268,6 +4273,16 @@ msgstr "崩溃日志"
 msgctxt "SET_LABEL_RX_PAST_BANDS"
 msgid "RX past bands"
 msgstr "超频段接收"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_SMETER_VHF"
+msgid "S meter VHF offset"
+msgstr "VHF信号表偏移"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_SMETER_UHF"
+msgid "S meter UHF offset"
+msgstr "UHF信号表偏移"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_FREQ_TRIM"

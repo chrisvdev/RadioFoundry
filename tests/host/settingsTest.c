@@ -135,6 +135,7 @@ static void test_settings_basic(void)
 	CHECK(st.load == SETTINGS_DEFAULTS && st.seq == 0);
 	settings_read(&s);
 	CHECK(s.brightness == 100 && s.squelch == SETTINGS_UNSET8 && s.beeps == 1);
+	CHECK(s.smeter_vhf == 0 && s.smeter_uhf == 0 && s.smeter_smooth_off == 0);
 	CHECK(s.satellite_index == SETTINGS_UNSET8);
 	CHECK((s.accent & SETTINGS_AUDIO_MASK) == 0);	// noise reduction on, AGC off (a record from before them: also 0)
 	// Zone shares accepted by default, and by a record that stored the old Off (0) or Ask (1); only 2 turns them off
@@ -147,6 +148,9 @@ static void test_settings_basic(void)
 	settings_t *w = settings_begin();
 	w->vfo_rx_hz = 146520000;
 	w->squelch = 3;
+	w->smeter_vhf = 1;
+	w->smeter_uhf = 61;
+	w->smeter_smooth_off = 1;
 	strcpy(w->radio_name, "Q0TEST");
 	w->accent = SETTINGS_AUDIO_NO_NOISE_REDUCTION | SETTINGS_AUDIO_AGC | 3u;	// beside a highlight color
 	settings_end(1000);
@@ -174,6 +178,7 @@ static void test_settings_basic(void)
 	settings_read(&s);
 	CHECK(st.load == SETTINGS_LOADED && st.seq == 2);
 	CHECK(s.vfo_rx_hz == 146520000 && s.squelch == 4 && strcmp(s.radio_name, "Q0TEST") == 0);
+	CHECK(s.smeter_vhf == 1 && s.smeter_uhf == 61 && s.smeter_smooth_off == 1);
 	CHECK(s.accent == (SETTINGS_AUDIO_NO_NOISE_REDUCTION | SETTINGS_AUDIO_AGC | 3u));
 
 	// A change undone before the save: nothing written

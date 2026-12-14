@@ -292,9 +292,9 @@ void ui_bands_text(char *out, size_t len, bool tx)
 	}
 }
 
-uint8_t ui_smeter_bars(int16_t dbm)
+static uint8_t smeter_bars(int32_t dbm, bool valid)
 {
-	if (dbm == 0) return 0;
+	if (!valid) return 0;
 	if (dbm >= -93) return 4;
 	if (dbm >= -105) return 3;
 	if (dbm >= -123) return 2;
@@ -302,18 +302,28 @@ uint8_t ui_smeter_bars(int16_t dbm)
 	return 0;
 }
 
-uint8_t ui_smeter_segments(int16_t dbm)
+uint8_t ui_smeter_bars(int16_t dbm)
 {
-	if (dbm == 0 || dbm < -141) return 0;
+	return smeter_bars(dbm, dbm != 0);
+}
+
+static uint8_t smeter_segments(int32_t dbm, bool valid)
+{
+	if (!valid || dbm < -141) return 0;
 	if (dbm >= -73) return 11;
 	if (dbm >= -83) return 10;
 	if (dbm >= -93) return 9;
 	return (uint8_t)(1 + (dbm + 141) / 6);
 }
 
-void ui_smeter_text(sbuf_t *b, int16_t dbm)
+uint8_t ui_smeter_segments(int16_t dbm)
 {
-	if (dbm == 0) {
+	return smeter_segments(dbm, dbm != 0);
+}
+
+static void smeter_text(sbuf_t *b, int32_t dbm, bool valid)
+{
+	if (!valid) {
 		sb_str(b, "--");
 		return;
 	}
@@ -322,9 +332,55 @@ void ui_smeter_text(sbuf_t *b, int16_t dbm)
 		sb_str(b, "9+");
 		sb_u32(b, (uint32_t)(dbm + 93), 1);
 	} else {
-		sb_u32(b, ui_smeter_segments(dbm), 1);
+		sb_u32(b, smeter_segments(dbm, true), 1);
 	}
 }
+
+void ui_smeter_text(sbuf_t *b, int16_t dbm)
+{
+	smeter_text(b, dbm, dbm != 0);
+}
+
+static ui_smeter_value_t meter_main(const ui_state_t *s, int16_t dbm)
+{
+#if CONFIG_SMETER_ADJUST
+	if (s->smeter_ready)
+		return s->smeter_main;
+#else
+	(void)s;
+#endif
+	ui_smeter_value_t value = { dbm, dbm != 0 };
+	return value;
+}
+
+#if CONFIG_DMR
+static ui_smeter_value_t meter_call(const ui_state_t *s, int16_t dbm)
+{
+#if CONFIG_SMETER_ADJUST
+	if (s->smeter_ready)
+		return s->smeter_call;
+#else
+	(void)s;
+#endif
+	ui_smeter_value_t value = { dbm, dbm != 0 };
+	return value;
+}
+#endif
+
+#if CONFIG_DUAL_WATCH
+static ui_smeter_value_t meter_pane(const ui_state_t *s, unsigned i, int16_t dbm)
+{
+#if CONFIG_SMETER_ADJUST
+	if (s->smeter_ready)
+		return s->smeter_dual[i];
+#else
+	(void)s;
+	(void)i;
+#endif
+	ui_smeter_value_t value = { dbm, dbm != 0 };
+	return value;
+}
+#endif
 
 // The mode word: AM where an FM channel or the VFO is received in AM (the air band); a channel of another kind
 // (docs/spec/channel-modes.md) its kind's short name
@@ -526,7 +582,9 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 		}
 		int sw = bh + 4;
 		rx -= sw + f->w / 2;
-		gfx_icon_bars(rx, ty + f->ascent - bh - 1, sw, bh + 1, 4, ui_smeter_bars(v->rssi_dbm), sfg, filled ? ui_col.idle : ui_col.line);
+		ui_smeter_value_t signal = meter_main(s, v->rssi_dbm);
+		gfx_icon_bars(rx, ty + f->ascent - bh - 1, sw, bh + 1, 4,
+			      smeter_bars(signal.dbm, signal.valid), sfg, filled ? ui_col.idle : ui_col.line);
 #if CONFIG_GPS
 		if (s->gps != UI_GPS_NONE) {
 			const gps_glyph_t *g = gps_glyph(bh + 1);
@@ -1314,9 +1372,9 @@ static void draw_chips(const radio_view_t *v, const ui_state_t *s)
 		gfx_text(f, x, y, buf, ui_col.fg);
 }
 
-static void draw_meter(int x, int y, int w, int h, int16_t dbm)
+static void draw_meter(int x, int y, int w, int h, ui_smeter_value_t signal)
 {
-	int lit = ui_smeter_segments(dbm);
+	int lit = smeter_segments(signal.dbm, signal.valid);
 	if (w < 11 || h <= 0)
 		return;
 	for (int i = 0; i < 11; i++) {
@@ -1333,11 +1391,11 @@ static void draw_meter(int x, int y, int w, int h, int16_t dbm)
 	}
 }
 
-static void meter_label(char *buf, size_t len, int16_t dbm)
+static void meter_label(char *buf, size_t len, int16_t dbm, ui_smeter_value_t signal)
 {
 	sbuf_t b;
 	sb_init(&b, buf, len);
-	ui_smeter_text(&b, dbm);
+	smeter_text(&b, signal.dbm, signal.valid);
 	if (dbm != 0) {
 		sb_chr(&b, ' ');
 		sb_i32(&b, dbm);
@@ -1345,13 +1403,13 @@ static void meter_label(char *buf, size_t len, int16_t dbm)
 	}
 }
 
-static void draw_signal(int x, int y, int w, const font_t *f, int16_t dbm)
+static void draw_signal(int x, int y, int w, const font_t *f, int16_t dbm, ui_smeter_value_t signal)
 {
 	char buf[32];
-	meter_label(buf, sizeof buf, dbm);
+	meter_label(buf, sizeof buf, dbm, signal);
 	int tw = gfx_text_width(f, buf);
 	gfx_text(f, x + w - tw, y, buf, ui_col.fg);
-	draw_meter(x, y + f->h / 4, w - tw - f->w, f->h / 2, dbm);
+	draw_meter(x, y + f->h / 4, w - tw - f->w, f->h / 2, signal);
 }
 
 // A hardware option the radio still needs from a person (board_hwopt_pending, hal_hwopt.h): what to do, on the home
@@ -2147,7 +2205,7 @@ static void draw_dmr_call(const radio_view_t *v, const ui_state_t *s)
 	}
 	if (y + L->small->h <= L->hint_y) {
 		int16_t dbm = d->rssi_dbm != 0 ? d->rssi_dbm : v->rssi_dbm;
-		draw_signal(0, y, w, L->small, dbm);
+		draw_signal(0, y, w, L->small, dbm, meter_call(s, dbm));
 	}
 	ui_draw_hint(d->state == RDMR_RX_OTHER ? TR(CALL_HINT_MON_DMON, "MON: digital monitor") :
 		TR(HINT_PTT_REPLIES, "PTT replies"), false);
@@ -2253,9 +2311,10 @@ static void draw_activity(const radio_view_t *v, const ui_state_t *s)
 			break;
 		}
 #endif
-		meter_label(buf, sizeof buf, v->rssi_dbm);
+		ui_smeter_value_t signal = meter_main(s, v->rssi_dbm);
+		meter_label(buf, sizeof buf, v->rssi_dbm, signal);
 		const font_t *meter_font = gfx_text_width(big, buf) + big->w + 22 <= w ? big : sm;
-		draw_signal(0, y, w, meter_font, v->rssi_dbm);
+		draw_signal(0, y, w, meter_font, v->rssi_dbm, signal);
 		if (!two)
 			break;
 #if CONFIG_AIR
@@ -2956,11 +3015,12 @@ static void dual_activity(const radio_view_t *v, const ui_state_t *s, int y, int
 				sb_str(&b, TR(DUAL_STATE_MUTED, ", muted"));
 			int x = gfx_text(sm, 0, y, buf, ui_col.rx) + sm->w;
 			int room = w - x;
-			meter_label(buf, sizeof buf, d->pane[i].rssi_dbm);
+			ui_smeter_value_t signal = meter_pane(s, i, d->pane[i].rssi_dbm);
+			meter_label(buf, sizeof buf, d->pane[i].rssi_dbm, signal);
 			if (room >= gfx_text_width(sm, buf) + sm->w + 22)
-				draw_signal(x, y, room, sm, d->pane[i].rssi_dbm);
+				draw_signal(x, y, room, sm, d->pane[i].rssi_dbm, signal);
 			else if (room >= 11)
-				draw_meter(x, y + sm->h / 4, room, sm->h / 2, d->pane[i].rssi_dbm);
+				draw_meter(x, y + sm->h / 4, room, sm->h / 2, signal);
 			y += sm->h;
 			lines--;
 		}

@@ -5808,6 +5808,25 @@ static void test_ui_settings(void)
 	radio_settings_t rs;
 
 	dmr_start(true);
+#if CONFIG_SMETER_ADJUST
+	settings_t *meter_settings = settings_begin();
+	meter_settings->smeter_vhf = meter_settings->smeter_uhf = meter_settings->smeter_smooth_off = 0;
+	settings_end(hal_millis());
+	CHECK(ui_svc_setting_get(UI_SET_SMETER_VHF) == 0);
+	CHECK(ui_svc_setting_get(UI_SET_SMETER_UHF) == 0);
+	CHECK(ui_svc_setting_get(UI_SET_SMETER_SMOOTH) == 1);
+	CHECK(ui_svc_setting_set(UI_SET_SMETER_VHF, -30));
+	CHECK(ui_svc_setting_set(UI_SET_SMETER_UHF, 30));
+	CHECK(ui_svc_setting_set(UI_SET_SMETER_SMOOTH, 0));
+	CHECK(!ui_svc_setting_set(UI_SET_SMETER_VHF, -31));
+	CHECK(!ui_svc_setting_set(UI_SET_SMETER_UHF, 31));
+	CHECK(!ui_svc_setting_set(UI_SET_SMETER_SMOOTH, 2));
+	CHECK(ui_svc_setting_get(UI_SET_SMETER_VHF) == -30);
+	CHECK(ui_svc_setting_get(UI_SET_SMETER_UHF) == 30);
+	CHECK(ui_svc_setting_get(UI_SET_SMETER_SMOOTH) == 0);
+	settings_read(&sv);
+	CHECK(sv.smeter_vhf == 1 && sv.smeter_uhf == 61 && sv.smeter_smooth_off == 1);
+#endif
 	// The radio core's own settings, read back through radio_get_settings
 	radio_get_settings(&rs);
 	rs.key_beep = true;

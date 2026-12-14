@@ -470,6 +470,12 @@ static const flow_t flows[] = {
 	{ "S freq trim: past 10.0 ppm is refused", "trim ok 7 up ok up ok 1 0", "1", "toast=Up_to_10.0", 1, false },
 	{ "S freq trim: OK leaves", "trim ok 7 up ok up ok", "ok", "screen=group shows=Freq_trim", 1, false },
 	{ "S no freq trim without the hook", "", "ok 7 up ok", "hides=Freq_trim", 4, false },
+#if CONFIG_SMETER_ADJUST
+	{ "S VHF meter offset can be negative", "trim ok 7 up ok up up up", "ok down ok",
+	  "set165=-1 shows=-1_dB", 3, false },
+	{ "S UHF meter offset can be positive", "trim ok 7 up ok up up", "ok up ok",
+	  "set166=1 shows=1_dB", 3, false },
+#endif
 #if CONFIG_BACKLIGHT_TEST
 	// Settings > Advanced > Backlight tests, under Diagnostics. The sim's display has the raw hooks (4096 counts, three
 	// rates, 7324 Hz standard), so the raw duty page comes first
@@ -565,7 +571,12 @@ static const flow_t flows[] = {
 	  "dual=1 sel=B entry=1465 showsraw=146.5__", 4, false },
 	{ "11 dual watch: B VFO shows a deleted digit", "quick 7 ctx 1 vfokey tune:a", "1 4 6 5 back",
 	  "dual=1 sel=B entry=146 showsraw=146.___", 5, false },
-	{ "11 dual watch: Large text shows typed B VFO frequency", "ok 7 2 down down down down down ok long:back quick 7 ctx 1 vfokey",
+	{ "11 dual watch: Large text shows typed B VFO frequency",
+#if CONFIG_UI_COLOR
+	  "ok 7 2 down down down down down ok long:back quick 7 ctx 1 vfokey",
+#else
+	  "ok 7 2 down down ok long:back quick 7 ctx 1 vfokey",
+#endif
 	  "1 4 6 5", "dual=1 sel=B entry=1465 showsraw=146.5__", 4, false },
 	// Up / Down with nothing to step to says why
 	{ "11 dual watch: one channel in the zone", "zonesize:1,1 quick 7 ctx 1 zone+", "up",
@@ -2904,6 +2915,51 @@ static void smeter_checks(void)
 			fails++;
 		}
 	}
+#if CONFIG_SMETER_ADJUST
+	static const struct { uint32_t hz; int8_t expected; } bands[] = {
+		{ 0, 0 }, { 29999999u, 0 }, { 30000000u, -10 }, { 299999999u, -10 },
+		{ 300000000u, 15 }, { 2999999999u, 15 }, { 3000000000u, 0 },
+	};
+	for (size_t i = 0; i < sizeof bands / sizeof bands[0]; i++) {
+		if (ui_smeter_offset(bands[i].hz, -10, 15) != bands[i].expected) {
+			printf("FAIL S meter band %u\n", bands[i].hz);
+			fails++;
+		}
+	}
+	ui_smeter_filter_t filter = { 0 };
+	ui_smeter_value_t value = ui_smeter_step(&filter, -70, 145000000, 1, 0, true, 0);
+	value = ui_smeter_step(&filter, -120, 145000000, 1, 0, true, 137);
+	value = ui_smeter_step(&filter, -120, 145000000, 1, 0, true, 500);
+	if (!value.valid || value.dbm < -103 || value.dbm > -100) {
+		printf("FAIL S meter fall after 500 ms: %ld\n", (long)value.dbm);
+		fails++;
+	}
+	value = ui_smeter_step(&filter, -80, 145000000, 1, 0, true, 501);
+	if (value.dbm != -80) {
+		printf("FAIL S meter immediate rise\n");
+		fails++;
+	}
+	value = ui_smeter_step(&filter, -120, 145000000, 2, 0, true, 502);
+	if (value.dbm != -120) {
+		printf("FAIL S meter channel reset\n");
+		fails++;
+	}
+	value = ui_smeter_step(&filter, 0, 145000000, 2, 30, true, 503);
+	if (value.valid) {
+		printf("FAIL S meter unknown sample\n");
+		fails++;
+	}
+	value = ui_smeter_step(&filter, -30, 145000000, 2, 30, true, 504);
+	if (!value.valid || value.dbm != 0) {
+		printf("FAIL S meter valid corrected zero\n");
+		fails++;
+	}
+	value = ui_smeter_step(&filter, -100, 145000000, 2, -30, false, 505);
+	if (value.dbm != -130) {
+		printf("FAIL S meter smoothing disabled\n");
+		fails++;
+	}
+#endif
 	char err[300];
 	for (int g = 0; g < sim_geom_count; g++) {
 		sim_reset(&sim_geoms[g], SIM_MAP_K);
@@ -2913,6 +2969,7 @@ static void smeter_checks(void)
 		}
 		radio_view_t v = *sim_view();
 		v.rssi_dbm = -77;
+		ui_app_tick(&v, sim_now());
 		ui_draw_home(&v, &ui_st);
 		char label[] = "S9+16 -77 dBm";
 		const font_t *f = ui_layout.medium;
@@ -2943,6 +3000,7 @@ static void smeter_checks(void)
 				}
 				v = *sim_view();
 				v.rssi_dbm = -77;
+				ui_app_tick(&v, sim_now());
 				ui_draw_home(&v, &ui_st);
 				if (gfx_get_pixel(0, y) != ui_col.rx ||
 				    gfx_get_pixel(9 * w / 11, y) != ui_col.tx ||
@@ -2961,6 +3019,10 @@ static void smeter_checks(void)
 		v = *sim_view();
 		v.dmr.rssi_dbm = 0;
 		v.rssi_dbm = -77;
+#if CONFIG_SMETER_ADJUST
+		ui_apply_setting(UI_SET_SMETER_SMOOTH, 0);
+#endif
+		ui_app_tick(&v, sim_now());
 		ui_draw_home(&v, &ui_st);
 		int tx, ty, tw, th;
 		if (!sim_text_bounds("S9+16 -77 dBm", &tx, &ty, &tw, &th)) {
@@ -2968,6 +3030,7 @@ static void smeter_checks(void)
 			fails++;
 		}
 		v.rssi_dbm = 0;
+		ui_app_tick(&v, sim_now());
 		ui_draw_home(&v, &ui_st);
 		if (!sim_text_bounds("--", &tx, &ty, &tw, &th)) {
 			printf("FAIL S meter unknown [%s]\n", sim_geoms[g].name);
@@ -2979,6 +3042,57 @@ static void smeter_checks(void)
 			fails++;
 		}
 	}
+#if CONFIG_SMETER_ADJUST
+	sim_reset(sim_geom_find("240x320"), SIM_MAP_K);
+	if (!sim_run("dlvfo:146520000 dlmode:fm fmrx", err, sizeof err)) {
+		printf("FAIL S meter adjustment setup: %s\n", err);
+		fails++;
+	} else {
+		radio_view_t v = *sim_view();
+		v.rssi_dbm = -77;
+		ui_apply_setting(UI_SET_SMETER_VHF, -10);
+		ui_apply_setting(UI_SET_SMETER_UHF, 10);
+		ui_apply_setting(UI_SET_SMETER_SMOOTH, 0);
+		ui_app_tick(&v, sim_now());
+		ui_draw_home(&v, &ui_st);
+		int x, y, w, h;
+		if (v.rssi_dbm != -77 || !sim_text_bounds("S9+6 -77 dBm", &x, &y, &w, &h)) {
+			printf("FAIL S meter VHF offset preserves dBm\n");
+			fails++;
+		}
+		v.ch.rx_hz = 446000000;
+		ui_app_tick(&v, sim_now());
+		ui_draw_home(&v, &ui_st);
+		if (v.rssi_dbm != -77 || !sim_text_bounds("S9+26 -77 dBm", &x, &y, &w, &h)) {
+			printf("FAIL S meter UHF offset preserves dBm\n");
+			fails++;
+		}
+		v.rssi_dbm = -10;
+		ui_app_tick(&v, sim_now());
+		ui_draw_home(&v, &ui_st);
+		if (!sim_text_bounds("S9+93 -10 dBm", &x, &y, &w, &h)) {
+			printf("FAIL S meter valid corrected zero display\n");
+			fails++;
+		}
+	}
+	sim_reset(sim_geom_find("240x320"), SIM_MAP_K);
+	if (!sim_run("rx:9991234,91,g", err, sizeof err)) {
+		printf("FAIL S meter DMR adjustment setup: %s\n", err);
+		fails++;
+	} else {
+		radio_view_t v = *sim_view();
+		v.ch.rx_hz = 146520000;
+		v.dmr.rssi_dbm = -71;
+		ui_apply_setting(UI_SET_SMETER_VHF, -10);
+		ui_app_tick(&v, sim_now());
+		ui_draw_home(&v, &ui_st);
+		int x, y, w, h;
+		if (v.dmr.rssi_dbm != -71 || !sim_text_bounds("S9+12 -71 dBm", &x, &y, &w, &h)) {
+			printf("FAIL S meter DMR offset preserves dBm\n");
+			fails++;
+		}
+	}
+#endif
 #if CONFIG_DUAL_WATCH
 	sim_reset(sim_geom_find("320x240"), SIM_MAP_K);
 	if (!sim_run("receivers:2 quick 7 ctx 3 5 ok rxa:9991234,91,g wait:300 "
@@ -2986,6 +3100,27 @@ static void smeter_checks(void)
 		printf("FAIL S meter dual watch: %s\n", err);
 		fails++;
 	}
+#if CONFIG_SMETER_ADJUST
+	sim_reset(sim_geom_find("320x240"), SIM_MAP_K);
+	if (!sim_run("receivers:2 quick 7 ctx 3 5 ok rxa:9991234,91,g rxb:9997777,3100,g wait:300",
+		     err, sizeof err)) {
+		printf("FAIL S meter dual offset setup: %s\n", err);
+		fails++;
+	} else {
+		ui_st.dual.pane[0].rx_hz = 146520000;
+		ui_st.dual.pane[1].rx_hz = 446000000;
+		ui_apply_setting(UI_SET_SMETER_VHF, -10);
+		ui_apply_setting(UI_SET_SMETER_UHF, 10);
+		ui_apply_setting(UI_SET_SMETER_SMOOTH, 0);
+		ui_app_tick(sim_view(), sim_now());
+		if (!ui_st.smeter_dual[0].valid || !ui_st.smeter_dual[1].valid ||
+		    ui_st.smeter_dual[0].dbm != ui_st.dual.pane[0].rssi_dbm - 10 ||
+		    ui_st.smeter_dual[1].dbm != ui_st.dual.pane[1].rssi_dbm + 10) {
+			printf("FAIL S meter independent dual offsets\n");
+			fails++;
+		}
+	}
+#endif
 #endif
 }
 

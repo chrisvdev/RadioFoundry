@@ -6882,6 +6882,9 @@ static const set_item_t s_display[] = {
 #endif
 	TOGGLE(TRN(SET_LABEL_LARGE_TEXT, "Large text"), "accessibility", UI_SET_LARGE_TEXT),
 	TOGGLE(TRN(SET_LABEL_HINT_ROW, "Hint row"), "help", UI_SET_HINTS),
+#if CONFIG_SMETER_ADJUST
+	TOGGLE(TRN(SET_SMETER_SMOOTH, "Smooth S meter"), "signal RSSI", UI_SET_SMETER_SMOOTH),
+#endif
 #if CONFIG_DMR
 	TOGGLE(TRN(SET_LABEL_TG_NAME_FIRST, "Talkgroup name first"), "talk line label TG number Home",
 		UI_SET_LABEL_FIRST),
@@ -7064,6 +7067,10 @@ static const set_item_t s_advanced[] = {
 #endif
 #if CONFIG_RX_EXT
 	TOGGLE(TRN(SET_LABEL_RX_PAST_BANDS, "RX past bands"), "extended out of band receive range", UI_SET_RX_EXT),
+#endif
+#if CONFIG_SMETER_ADJUST
+	NUMBER(TRN(SET_SMETER_VHF, "S meter VHF offset"), "signal calibration", UI_SET_SMETER_VHF, -30, 30, 1, " dB"),
+	NUMBER(TRN(SET_SMETER_UHF, "S meter UHF offset"), "signal calibration", UI_SET_SMETER_UHF, -30, 30, 1, " dB"),
 #endif
 #if CONFIG_REF_TRIM
 	NUMBER(TRN(SET_ROW_FREQ_TRIM, "Freq trim"), "frequency offset reference oscillator calibration ppm",

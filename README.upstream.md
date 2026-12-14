@@ -39,7 +39,7 @@ and the [manual steps](docs/user/02-installing.md) are for scripting and for bro
 <img src="docs/ux/screens/128x64/zones.png" width="200" alt="Zones">
 </p>
 
-<sub>Top to bottom: DM-32UV (240x320 color), DM-1701 (160x120 color) and DM-1801 Pro (128x64 mono) screens, rendered
+<sub>Top to bottom: 240x320 color, 160x120 color and 128x64 monochrome screens, rendered
 by the UI simulator (`make -C tests/host ui-gallery`).</sub>
 
 ## Radios and status
@@ -76,7 +76,7 @@ by the UI simulator (`make -C tests/host ui-gallery`).</sub>
   and the [feature matrix](docs/feature-matrix.md#checked-on-each-radio). "Host-tested" means it works against
   simulated chips, not yet on air.
 - **Check TX frequency** against an external reference (counter, service monitor or MMDVMCal) before relying on it:
-  accuracy comes from each radio's factory calibration, and one MD-380 measured 1.9 kHz high
+  accuracy comes from each radio's factory calibration, and one radio measured 1.9 kHz high
   ([#108](https://github.com/radiofoundry/radiofoundry/issues/108)).
 - The chips in each radio and the planned port order: [docs/spec/radios.md](docs/spec/radios.md).
 
@@ -138,7 +138,7 @@ radios).
 
 ```
 tools/boards.py list        # the board ids
-make BOARD=dm1701           # one board's image; there is no default board
+make BOARD=YOUR_BOARD_ID    # one board's image; there is no default board
 make -C tests/host          # host tests
 tools/ci.sh                 # everything a pull request must pass
 ```
@@ -227,12 +227,13 @@ another project: [using RadioFoundry in your project](FORKING.md).
 RadioFoundry builds on years of community work that opened these radios up. None of that code is in RadioFoundry (see above), but
 the reverse engineering and documentation behind it made this project possible. Thanks to:
 
-- Travis Goodspeed KK4VCZ and the md380tools contributors, for the first open work on the MD-380 family.
-- Warren Merkel KD4Z, for md380tools-vm and for support of the open DMR software development community.
+- Travis Goodspeed KK4VCZ and the [open tools contributors](https://github.com/travisgoodspeed/md380tools), for the
+  first open work on a digital radio family.
+- Warren Merkel KD4Z, for a development virtual machine and for support of the open DMR software development community.
 - Roger Clark VK3KYY, Kai Ludwig DG4KLU, Daniel Caujolle-Bert F1RMB and the OpenGD77 contributors, for open
-  firmware on the GD-77, MD-UV380, DM-1701, MD-9600 and others.
+  firmware on many digital radios.
 - The OpenRTX team, for their hardware documentation.
-- The OpenDM32 project, for its DM-32UV research.
+- The OpenDM32 project, for its radio research.
 - Jonathan Naylor G4KLX and the MMDVM and MMDVMHost contributors, for open hotspots and repeaters.
 - Cort Buffington N0MJS and the HBlink contributors, for open DMR networking.
 - Hannes Matuschek DM3MAT and the qdmr contributors, for qdmr, which RadioFoundry radios work with.

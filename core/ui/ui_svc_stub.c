@@ -230,14 +230,35 @@ static int32_t settings[UI_SET_RAM_COUNT] = {
 // stand-ins in a build without the store)
 
 static int32_t adaptive_squelch_level = 5;
+#if CONFIG_SMETER_ADJUST
+static int32_t smeter_vhf, smeter_uhf, smeter_smooth = 1;
+#endif
 int32_t ui_svc_ram_get(uint8_t id)
 {
+#if CONFIG_SMETER_ADJUST
+	if (id == UI_SET_SMETER_VHF) return smeter_vhf;
+	if (id == UI_SET_SMETER_UHF) return smeter_uhf;
+	if (id == UI_SET_SMETER_SMOOTH) return smeter_smooth;
+#endif
 	return id == UI_SET_ADAPTIVE_SQUELCH_LEVEL ? adaptive_squelch_level :
 		id < UI_SET_RAM_COUNT ? settings[id] : 0;
 }
 
 bool ui_svc_ram_set(uint8_t id, int32_t value)
 {
+#if CONFIG_SMETER_ADJUST
+	if (id == UI_SET_SMETER_VHF || id == UI_SET_SMETER_UHF) {
+		if (value < -30 || value > 30) return false;
+		if (id == UI_SET_SMETER_VHF) smeter_vhf = value;
+		else smeter_uhf = value;
+		return true;
+	}
+	if (id == UI_SET_SMETER_SMOOTH) {
+		if (value < 0 || value > 1) return false;
+		smeter_smooth = value;
+		return true;
+	}
+#endif
 	if (id == UI_SET_ADAPTIVE_SQUELCH_LEVEL) {
 		adaptive_squelch_level = value;
 		return true;

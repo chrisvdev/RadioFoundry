@@ -7,7 +7,7 @@
 [Español](README.md) · **English** · [Original RadioFoundry README](README.upstream.md)
 
 This repository is a personal fork of [RadioFoundry](https://radiofoundry.org/). Its main purpose is to build
-custom firmware for my Baofeng DM-32UV and add, change, or fix features and settings based on my experience and
+custom firmware for [my radio](docs/spec/hardware-dm32.md) and add, change, or fix features and settings based on my experience and
 preferences. **This is not an official RadioFoundry release.**
 
 I plan to integrate updates from the original project occasionally. When I consider a change mature, I intend to
@@ -15,14 +15,14 @@ propose it to RadioFoundry; its maintainers will decide whether to accept it.
 
 ## Scope and status
 
-For now, the DM-32UV is the only radio I own. This fork's automated images are built for that model, and my radio
+For now, I own only that radio. This fork's automated images are built for that model, and my radio
 tests are limited to it. If I acquire another radio supported by RadioFoundry, I will consider adding it to the builds
 and tests. You can also build this code for other supported boards at your own risk: I have not validated these
 changes on them.
 
-This version includes an adjusted fixed FM squelch scale for the DM-32UV and an **experimental** adaptive squelch,
+This version includes an adjusted fixed FM squelch scale for that radio and an **experimental** adaptive squelch,
 which is off by default. Levels run from 0 to 9; 0 holds squelch open, 1 is the most sensitive, and higher numbers
-are less sensitive. The same level controls both modes, but their sensitivities do not match. Adaptive squelch may
+are less sensitive. Fixed and adaptive squelch have separate levels because their sensitivities do not match. Adaptive squelch may
 open on noise, miss weak signals, or fail to close. The fixed and adaptive settings have worked well in the owner's
 tests on one radio. Preserving the adaptive reference after transmission has passed host tests but **has not yet
 been tested on the radio**.
@@ -41,7 +41,7 @@ learning, and diagnostics.
 3. In the [RadioFoundry web installer](https://radiofoundry.org/flash/index.html), select **Use my own firmware
    build** and choose the downloaded `.bin`. Without that option, the installer offers official releases, not this fork.
 4. Follow the installer and save a backup before continuing. See [Installing](docs/user/02-installing.md) and the
-   [DM-32UV reference](docs/user/23-radios.md#installing-on-the-dm-32uv) for the cable, steps, and alternatives.
+   [radio reference](docs/user/23-radios.md) for the cable, steps, and alternatives.
 
 **The published BIN does not include the AMBE codec.** Depending on the installation route, the installer can keep
 the existing codec or recover it from a backup or supported stock file you provide. Factory update mode can erase it:
@@ -51,7 +51,8 @@ model have not yet been tested on a radio.
 
 ## Build and contribute
 
-The [build guide](docs/dev/building.md) explains the tools and options. This radio's board is `dm32`; the project
+The [build guide](docs/dev/building.md) explains the tools and options. The radio's board ID is in its
+[hardware reference](docs/spec/hardware-dm32.md); the project
 builds an image without the codec and can also build one with it if the owner provides a supported stock file
 locally. Do not publish the image with the codec.
 

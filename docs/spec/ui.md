@@ -111,6 +111,13 @@ TX color, with the night and monochrome palettes preserved. RSSI 0 means no read
 The status strip's four bars start at S1, S4, S7 and S9. In dual watch the meter keeps priority over its text
 when the receive row is narrow. RSSI and the derived S reading are approximate unless calibrated.
 
+With `CONFIG_SMETER_ADJUST`, Settings > Advanced has independent VHF and UHF S-meter offsets from -30 to
++30 dB. VHF applies from 30 MHz to below 300 MHz, UHF from 300 MHz to below 3 GHz; other or unknown frequencies
+use zero offset. Settings > Display enables smoothing by default. The S value rises on the next update and falls
+exponentially with an approximately 500 ms time constant. Filters are independent per source and reset when
+its channel or configuration changes or its sample is unavailable. The raw dBm display, receiver RSSI and
+squelch do not change. RSSI validity is checked before applying the offset.
+
 `uiSim --ellipsis` (section 7) lists what is still shortened; `uiSim --layout` fails the build on a middle ellipsis
 with ordinary content.
 

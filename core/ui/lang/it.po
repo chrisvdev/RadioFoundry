@@ -4013,6 +4013,11 @@ msgid "Hint row"
 msgstr "Riga suggerim."
 
 #: core/ui/ui_menus.c
+msgctxt "SET_SMETER_SMOOTH"
+msgid "Smooth S meter"
+msgstr "Smorza S-meter"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"
 msgid "Language"
 msgstr "Lingua/Language"
@@ -4266,6 +4271,16 @@ msgstr "Log crash"
 msgctxt "SET_LABEL_RX_PAST_BANDS"
 msgid "RX past bands"
 msgstr "RX fuori banda"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_SMETER_VHF"
+msgid "S meter VHF offset"
+msgstr "Correzione S VHF"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_SMETER_UHF"
+msgid "S meter UHF offset"
+msgstr "Correzione S UHF"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_FREQ_TRIM"

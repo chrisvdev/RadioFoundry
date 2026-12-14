@@ -467,6 +467,7 @@ typedef enum {
 	UI_SET_ADAPTIVE_SQL,
 	UI_SET_BLUETOOTH,	// use the Bluetooth module or ignore it, powered either way (CONFIG_BT_PTT; bt_off inverted)
 	UI_SET_ADAPTIVE_SQUELCH_LEVEL,
+	UI_SET_SMETER_VHF, UI_SET_SMETER_UHF, UI_SET_SMETER_SMOOTH,
 	UI_SET_COUNT
 } ui_setting_t;
 

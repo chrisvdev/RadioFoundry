@@ -246,6 +246,15 @@ static __attribute__((noinline)) int32_t setting_get_radio(uint8_t id)
 static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 {
 	switch (id) {
+#if CONFIG_SMETER_ADJUST
+	case UI_SET_SMETER_VHF:
+	case UI_SET_SMETER_UHF: {
+		uint8_t v = id == UI_SET_SMETER_VHF ? SETTINGS_FIELD(smeter_vhf) : SETTINGS_FIELD(smeter_uhf);
+		return v >= 1 && v <= 61 ? (int32_t)v - 31 : 0;
+	}
+	case UI_SET_SMETER_SMOOTH:
+		return SETTINGS_FIELD(smeter_smooth_off) != 1;
+#endif
 	case UI_SET_VOLUME:
 		return radio_volume_step(SETTINGS_FIELD(volume));
 	case UI_SET_KNOB_WHEN_LOCKED:
@@ -449,6 +458,26 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	}
 #endif
 	switch (id) {
+#if CONFIG_SMETER_ADJUST
+	case UI_SET_SMETER_VHF:
+	case UI_SET_SMETER_UHF:
+		if (value < -30 || value > 30)
+			return false;
+		st = settings_begin();
+		if (id == UI_SET_SMETER_VHF)
+			st->smeter_vhf = (uint8_t)(value + 31);
+		else
+			st->smeter_uhf = (uint8_t)(value + 31);
+		settings_end(hal_millis());
+		return true;
+	case UI_SET_SMETER_SMOOTH:
+		if (value < 0 || value > 1)
+			return false;
+		st = settings_begin();
+		st->smeter_smooth_off = value == 0;
+		settings_end(hal_millis());
+		return true;
+#endif
 	case UI_SET_KEY_TONES:
 	case UI_SET_TONE_VOLUME:
 	case UI_SET_TOT_S:

@@ -64,6 +64,60 @@ static int8_t knob_seen;		// the knob's last level (percent) the UI saw, -1 = no
 static int8_t knob_b_seen;		// the same for a second knob (side B's, radio_view_t.volume_b)
 #endif
 static bool dirty = true;
+#if CONFIG_SMETER_ADJUST
+static ui_smeter_filter_t smeter_main_filter, smeter_call_filter;
+#if CONFIG_DUAL_WATCH
+static ui_smeter_filter_t smeter_dual_filter[2];
+#endif
+
+static void smeter_reset(void)
+{
+	memset(&smeter_main_filter, 0, sizeof smeter_main_filter);
+	memset(&smeter_call_filter, 0, sizeof smeter_call_filter);
+#if CONFIG_DUAL_WATCH
+	memset(smeter_dual_filter, 0, sizeof smeter_dual_filter);
+#endif
+	ui_st.smeter_ready = false;
+}
+
+static bool smeter_update(ui_smeter_filter_t *f, ui_smeter_value_t *out, int16_t dbm, uint32_t hz,
+			  uint32_t identity, uint32_t now_ms)
+{
+	int8_t offset = ui_smeter_offset(hz, ui_st.smeter_vhf, ui_st.smeter_uhf);
+	ui_smeter_value_t next = ui_smeter_step(f, dbm, hz, identity, offset, ui_st.smeter_smooth, now_ms);
+	bool changed = out->valid != next.valid || (next.valid && out->dbm != next.dbm);
+	*out = next;
+	return changed;
+}
+
+static bool smeter_tick(const radio_view_t *v, uint32_t now_ms)
+{
+	uint32_t identity = (uint32_t)v->channel_number | ((uint32_t)v->ch.mode << 16) |
+			    ((uint32_t)v->vfo_index << 24);
+	bool changed = smeter_update(&smeter_main_filter, &ui_st.smeter_main, v->rssi_dbm, v->ch.rx_hz,
+				     identity, now_ms);
+	int16_t call = 0;
+#if CONFIG_DMR
+	if (v->dmr.state == RDMR_RX || v->dmr.state == RDMR_RX_OTHER)
+		call = v->dmr.rssi_dbm != 0 ? v->dmr.rssi_dbm : v->rssi_dbm;
+#endif
+	changed |= smeter_update(&smeter_call_filter, &ui_st.smeter_call, call, v->ch.rx_hz, identity, now_ms);
+#if CONFIG_DUAL_WATCH
+	for (unsigned i = 0; i < 2; i++) {
+		const ui_dual_pane_t *p = &ui_st.dual.pane[i];
+		uint32_t pane_id = (uint32_t)p->number | ((uint32_t)p->mode << 16) |
+				   ((uint32_t)p->vfo << 24) | ((uint32_t)p->am << 25);
+		changed |= smeter_update(&smeter_dual_filter[i], &ui_st.smeter_dual[i],
+					 ui_st.dual.on && p->rx ? p->rssi_dbm : 0, p->rx_hz, pane_id, now_ms);
+	}
+#endif
+	if (!ui_st.smeter_ready) {
+		ui_st.smeter_ready = true;
+		changed = true;
+	}
+	return changed;
+}
+#endif
 static uint32_t draws;
 static bool has_quick_key, has_context_key;
 // Long QUICK or long Back unlocks the keys. A radio with neither (side keys only) is never locked by auto lock: only a
@@ -2005,6 +2059,9 @@ void ui_app_init(void)
 	radio_view = NULL;
 #endif
 	memset(&ui_st, 0, sizeof ui_st);
+#if CONFIG_SMETER_ADJUST
+	smeter_reset();
+#endif
 	ui_st.volbar = -1;
 	ui_st.volbar_b = -1;
 #if CONFIG_VOLUME_BAR
@@ -2030,6 +2087,9 @@ void ui_app_init(void)
 					  UI_SET_UPDOWN_HOME, UI_SET_LABEL_FIRST, UI_SET_LOW_BATTERY, UI_SET_AUTO_OFF_MIN, UI_SET_THEME, UI_SET_ACCENT,
 					  UI_SET_STRIP, UI_SET_VIBRATE, UI_SET_VOLUME, UI_SET_LANGUAGE,
 					  UI_SET_KNOB_WHEN_LOCKED,
+#if CONFIG_SMETER_ADJUST
+					  UI_SET_SMETER_VHF, UI_SET_SMETER_UHF, UI_SET_SMETER_SMOOTH,
+#endif
 #if CONFIG_DUAL_WATCH
 					  UI_SET_DUAL_TALK_BACK,
 #endif
@@ -2086,6 +2146,24 @@ static uint16_t clamp_u16(int32_t v) { return (uint16_t)(v < 0 ? 0 : v > 0xFFFF 
 void ui_apply_setting(uint8_t id, int32_t v)
 {
 	switch (id) {
+#if CONFIG_SMETER_ADJUST
+	case UI_SET_SMETER_VHF:
+	case UI_SET_SMETER_UHF:
+		if (v < -30 || v > 30)
+			break;
+		if (id == UI_SET_SMETER_VHF)
+			ui_st.smeter_vhf = (int8_t)v;
+		else
+			ui_st.smeter_uhf = (int8_t)v;
+		smeter_reset();
+		dirty = true;
+		break;
+	case UI_SET_SMETER_SMOOTH:
+		ui_st.smeter_smooth = v != 0;
+		smeter_reset();
+		dirty = true;
+		break;
+#endif
 #if CONFIG_RX_EXT
 	case UI_SET_RX_EXT:
 		if (v != 0)
@@ -2800,6 +2878,10 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 	bool scanning = v->scan != 0 && v->scan != 3;	// 3: dual watch, which Home shows on its own (ui_dual.c)
 #if CONFIG_DUAL_WATCH
 	if (ui_dual_tick(v, now_ms))
+		dirty = true;
+#endif
+#if CONFIG_SMETER_ADJUST
+	if (smeter_tick(v, now_ms))
 		dirty = true;
 #endif
 	if (scanning != ui_st.scanning && (ui_svc_features() & UI_FEAT_SCAN)) {
