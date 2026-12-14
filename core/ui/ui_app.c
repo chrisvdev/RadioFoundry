@@ -1372,7 +1372,7 @@ static void quick_change(uint8_t kind, int8_t dir)
 		if ((dir > 0 && radio_view_squelch_level(view) < 9) ||
 		    (dir < 0 && radio_view_squelch_level(view) > 0)) {
 #if CONFIG_ADAPTIVE_SQL
-			if (radio_view_adaptive_squelch(view))
+			if (radio_view_adaptive_squelch_selected(view))
 				radio_req_adaptive_squelch(dir);
 			else
 #endif
@@ -1630,7 +1630,7 @@ bool ui_quick_key(const input_event_t *ev)
 		if (ui_st.quick_edit && kind == QT_SQUELCH) {
 			int n = d - radio_view_squelch_level(view);
 #if CONFIG_ADAPTIVE_SQL
-			bool adaptive = radio_view_adaptive_squelch(view);
+			bool adaptive = radio_view_adaptive_squelch_selected(view);
 #endif
 			for (; n != 0; n += n > 0 ? -1 : 1) {
 #if CONFIG_ADAPTIVE_SQL

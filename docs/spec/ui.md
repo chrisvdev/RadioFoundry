@@ -524,9 +524,11 @@ reception. Monitor, fixed mode, waiting, learning, scan, dual watch and transmis
 icons and titles have priority: the abbreviation is omitted when it does not fit or when a title shares the strip on
 a short display. Receiver sleep does not clear an active reference.
 
-The FM squelch quick editor displays and changes the effective level: fixed while waiting, learning or using a fixed
-fallback, adaptive while adaptive reception controls the squelch. The localized FS/AS label identifies the mode and
-changes with it even while editing. Settings has separate fixed and adaptive defaults. A channel's quick changes are
+The FM squelch quick editor and Home display the adaptive level when the adaptive setting is enabled, including
+waiting, learning, scanning, dual watch and APRS reception; otherwise they display the fixed level. AM and DMR keep
+the fixed level. The localized FS/AS editor label identifies the selected level and follows a setting change even
+while editing. Selection does not change the fixed fallback used for reception. Settings has separate fixed and
+adaptive defaults. A channel's quick changes are
 temporary; Save to channel writes each changed level as its radio-wide default, not into the channel. A VFO change
 updates that mode's default automatically. The temporary squelch bit covers either level.
 

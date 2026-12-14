@@ -3710,11 +3710,11 @@ bool ui_quick_tile(int tile, const radio_view_t *v, const ui_state_t *s, char *l
 	case QT_SQUELCH:
 #if CONFIG_ADAPTIVE_SQL
 		if (v->ch.mode == RADIO_MODE_FM && !v->am && !v->bcast) {
-			sb_str(&b, radio_view_adaptive_squelch(v) ? TR(TOP_CHIP_ADAPTIVE_SQL, "AS") :
+			sb_str(&b, radio_view_adaptive_squelch_selected(v) ? TR(TOP_CHIP_ADAPTIVE_SQL, "AS") :
 				TR(TOP_CHIP_FIXED_SQL, "FS"));
 			sb_chr(&b, ' ');
 		}
-		if (radio_view_adaptive_squelch(v) ? v->adaptive_squelch_temp : v->fixed_squelch_temp)
+		if (radio_view_adaptive_squelch_selected(v) ? v->adaptive_squelch_temp : v->fixed_squelch_temp)
 #else
 		if (v->temp & RADIO_TEMP_SQUELCH)
 #endif

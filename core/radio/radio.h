@@ -509,6 +509,7 @@ typedef struct {
 				// after a voice peak hold); 0 none yet
 #if CONFIG_ADAPTIVE_SQL
 	uint8_t adaptive_sql;	// RADIO_ADAPTIVE_SQL_*
+	bool adaptive_enabled;	// the applied preference, independent of the current reception state
 	uint8_t adaptive_squelch;
 	bool adaptive_squelch_temp;
 	bool fixed_squelch_temp;
@@ -604,10 +605,10 @@ typedef struct {
 #endif
 } radio_view_t;
 
-static inline bool radio_view_adaptive_squelch(const radio_view_t *v)
+static inline bool radio_view_adaptive_squelch_selected(const radio_view_t *v)
 {
 #if CONFIG_ADAPTIVE_SQL
-	return v->adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE;
+	return v->adaptive_enabled && v->ch.mode == RADIO_MODE_FM && !v->am && !v->bcast;
 #else
 	(void)v;
 	return false;
@@ -617,7 +618,7 @@ static inline bool radio_view_adaptive_squelch(const radio_view_t *v)
 static inline uint8_t radio_view_squelch_level(const radio_view_t *v)
 {
 #if CONFIG_ADAPTIVE_SQL
-	if (radio_view_adaptive_squelch(v))
+	if (radio_view_adaptive_squelch_selected(v))
 		return v->adaptive_squelch;
 #endif
 	return v->squelch;

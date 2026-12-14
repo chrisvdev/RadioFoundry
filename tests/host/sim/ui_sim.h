@@ -103,6 +103,7 @@ extern sim_record_t sim_rec;
 const radio_view_t *sim_view(void);
 #if CONFIG_ADAPTIVE_SQL
 void sim_adaptive_sql(uint8_t state);
+void sim_adaptive_enabled(bool enabled);
 #endif
 uint32_t sim_now(void);
 

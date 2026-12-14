@@ -2320,6 +2320,7 @@ static void squelch_editor_mode_checks(void)
 {
 #if CONFIG_ADAPTIVE_SQL
 	sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+	sim_adaptive_enabled(true);
 	sim_adaptive_sql(RADIO_ADAPTIVE_SQL_ACTIVE);
 	ui_app_tick(sim_view(), sim_now());
 	char err[300] = "";
@@ -2331,20 +2332,27 @@ static void squelch_editor_mode_checks(void)
 	sim_adaptive_sql(RADIO_ADAPTIVE_SQL_LEARNING);
 	ui_app_tick(sim_view(), sim_now());
 	if (!sim_run("up", err, sizeof err) ||
-	    sim_view()->adaptive_squelch != 6 || sim_view()->squelch != 6) {
-		printf("FAIL adaptive editor fallback: %s\n", err);
+	    sim_view()->adaptive_squelch != 7 || sim_view()->squelch != 5) {
+		printf("FAIL adaptive editor while learning: %s\n", err);
 		fails++;
 	}
 	char label[32], value[32];
 	if (!ui_quick_tile(1, sim_view(), &ui_st, label, sizeof label, value, sizeof value) ||
-	    strstr(value, "FS") == NULL) {
-		printf("FAIL fixed editor label: %s\n", value);
+	    strstr(value, "AS") == NULL) {
+		printf("FAIL adaptive editor learning label: %s\n", value);
 		fails++;
 	}
-	sim_adaptive_sql(RADIO_ADAPTIVE_SQL_ACTIVE);
+	sim_adaptive_sql(RADIO_ADAPTIVE_SQL_WAITING);
+	ui_app_tick(sim_view(), sim_now());
+	if (!sim_run("down", err, sizeof err) ||
+	    sim_view()->adaptive_squelch != 6 || sim_view()->squelch != 5) {
+		printf("FAIL adaptive editor while waiting: %s\n", err);
+		fails++;
+	}
+	sim_adaptive_sql(RADIO_ADAPTIVE_SQL_FIXED);
 	if (!ui_quick_tile(1, sim_view(), &ui_st, label, sizeof label, value, sizeof value) ||
 	    strstr(value, "AS") == NULL) {
-		printf("FAIL adaptive editor label: %s\n", value);
+		printf("FAIL adaptive editor fallback label: %s\n", value);
 		fails++;
 	}
 	radio_view_t v = *sim_view();
@@ -2359,8 +2367,113 @@ static void squelch_editor_mode_checks(void)
 	}
 	ui_app_tick(sim_view(), sim_now());
 	if (!sim_run("9", err, sizeof err) ||
-	    sim_view()->adaptive_squelch != 9 || sim_view()->squelch != 6) {
+	    sim_view()->adaptive_squelch != 9 || sim_view()->squelch != 5) {
 		printf("FAIL adaptive editor numeric input: %s\n", err);
+		fails++;
+	}
+	sim_adaptive_enabled(false);
+	ui_app_tick(sim_view(), sim_now());
+	if (!ui_quick_tile(1, sim_view(), &ui_st, label, sizeof label, value, sizeof value) ||
+	    strstr(value, "FS") == NULL || radio_view_squelch_level(sim_view()) != 5) {
+		printf("FAIL fixed editor after disabling: %s\n", value);
+		fails++;
+	}
+	if (!sim_run("2 up", err, sizeof err) ||
+	    sim_view()->squelch != 6 || sim_view()->adaptive_squelch != 9) {
+		printf("FAIL fixed editor after disabling: %s\n", err);
+		fails++;
+	}
+	sim_adaptive_enabled(true);
+	ui_app_tick(sim_view(), sim_now());
+	if (!sim_run("up", err, sizeof err) ||
+	    sim_view()->adaptive_squelch != 9 || sim_view()->squelch != 6) {
+		printf("FAIL adaptive editor upper limit: %s\n", err);
+		fails++;
+	}
+	if (!sim_run("down", err, sizeof err) ||
+	    sim_view()->adaptive_squelch != 8 || sim_view()->squelch != 6) {
+		printf("FAIL adaptive editor after enabling: %s\n", err);
+		fails++;
+	}
+	v = *sim_view();
+	v.adaptive_sql = RADIO_ADAPTIVE_SQL_FIXED;
+	v.scan = 1;
+	if (!radio_view_adaptive_squelch_selected(&v) || radio_view_squelch_level(&v) != 8) {
+		printf("FAIL adaptive selection during fallback\n");
+		fails++;
+	}
+	v.ch.mode = RADIO_MODE_DMR;
+	if (radio_view_adaptive_squelch_selected(&v) || radio_view_squelch_level(&v) != 6) {
+		printf("FAIL fixed selection on DMR\n");
+		fails++;
+	}
+	v.ch.mode = RADIO_MODE_FM;
+	v.am = true;
+	if (radio_view_adaptive_squelch_selected(&v) || radio_view_squelch_level(&v) != 6) {
+		printf("FAIL fixed selection on AM\n");
+		fails++;
+	}
+	v.am = false;
+	v.bcast = true;
+	if (radio_view_adaptive_squelch_selected(&v) || radio_view_squelch_level(&v) != 6) {
+		printf("FAIL fixed selection on broadcast FM\n");
+		fails++;
+	}
+	if (!sim_run("0", err, sizeof err) ||
+	    sim_view()->adaptive_squelch != 0 || sim_view()->squelch != 6) {
+		printf("FAIL adaptive editor numeric zero: %s\n", err);
+		fails++;
+	}
+#endif
+}
+
+static void squelch_dual_selection_checks(void)
+{
+#if CONFIG_ADAPTIVE_SQL && CONFIG_DUAL_WATCH
+	sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+	char err[300] = "";
+	sim_adaptive_enabled(true);
+	if (!sim_run("down quick 7 ctx 3 5 ok", err, sizeof err)) {
+		printf("FAIL adaptive dual setup: %s\n", err);
+		fails++;
+		return;
+	}
+	radio_req_adaptive_squelch(2);
+	ui_app_tick(sim_view(), sim_now());
+	if (!sim_run("tune:b", err, sizeof err)) {
+		printf("FAIL adaptive dual hop: %s\n", err);
+		fails++;
+		return;
+	}
+	const radio_view_t *selected = ui_dual_view(sim_view());
+	if (sim_view()->adaptive_squelch != 5 || selected->adaptive_squelch != 7 ||
+	    !selected->adaptive_squelch_temp || !radio_view_adaptive_squelch_selected(selected)) {
+		printf("FAIL adaptive level for selected dual channel\n");
+		fails++;
+	}
+	if (!sim_run("quick 2 up", err, sizeof err) || sim_view()->adaptive_squelch != 8) {
+		printf("FAIL adaptive editor after dual hop: %s\n", err);
+		fails++;
+	}
+	sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+	sim_adaptive_enabled(true);
+	if (!sim_run("down", err, sizeof err)) {
+		printf("FAIL adaptive dual seed setup: %s\n", err);
+		fails++;
+		return;
+	}
+	radio_req_adaptive_squelch(2);
+	ui_app_tick(sim_view(), sim_now());
+	if (!sim_run("quick 7 ctx 1", err, sizeof err)) {
+		printf("FAIL adaptive dual seed selection: %s\n", err);
+		fails++;
+		return;
+	}
+	selected = ui_dual_view(sim_view());
+	if (selected->adaptive_squelch != 5 || selected->adaptive_squelch_temp) {
+		printf("FAIL adaptive default for unvisited dual channel: selected=%u temp=%u tuned=%u scan=%u sel=%u\n",
+		       selected->adaptive_squelch, selected->adaptive_squelch_temp, sim_view()->adaptive_squelch,
+		       sim_view()->scan, ui_st.dual.sel);
 		fails++;
 	}
 #endif
@@ -2985,6 +3098,7 @@ int main(void)
 	squelch_relearn_key_checks();
 	squelch_toggle_key_checks();
 	squelch_editor_mode_checks();
+	squelch_dual_selection_checks();
 	squelch_strip_checks();
 	dark_key_checks();
 #if CONFIG_VOLUME_BAR

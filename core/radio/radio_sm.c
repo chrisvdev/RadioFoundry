@@ -7992,8 +7992,8 @@ static void apply_prefs(radio_sm_t *sm, const settings_t *st)
 	sm->base_adaptive_squelch = adaptive_level;
 	if (!sm->view.adaptive_squelch_temp)
 		sm->view.adaptive_squelch = adaptive_level;
-	if (sm->adaptive_enabled != adaptive) {
-		sm->adaptive_enabled = adaptive;
+	if (sm->view.adaptive_enabled != adaptive) {
+		sm->view.adaptive_enabled = adaptive;
 		adaptive_reset(sm);
 	}
 #endif
@@ -10387,7 +10387,7 @@ static int16_t rssi_held(radio_sm_t *sm, int16_t rssi_dbm)
 #if CONFIG_ADAPTIVE_SQL
 static bool adaptive_context_allowed(const radio_sm_t *sm)
 {
-	bool allowed = sm->adaptive_enabled && sm->view.ch.mode == RADIO_MODE_FM &&
+	bool allowed = sm->view.adaptive_enabled && sm->view.ch.mode == RADIO_MODE_FM &&
 		!sm->view.am && !sm->view.bcast && !sm->hotspot && sm->view.ch.rx_hz != 0 &&
 		!parked(&sm->view.ch) && !dual_running(sm);
 #if CONFIG_SCAN

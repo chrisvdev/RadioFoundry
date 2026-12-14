@@ -368,7 +368,6 @@ typedef struct {
 	uint8_t adaptive_level;
 	uint8_t base_adaptive_squelch;
 	bool adaptive_squelch_save;
-	bool adaptive_enabled;
 #endif
 #if CONFIG_DMR
 	int16_t rssi_ring[RADIO_RSSI_HOLD_POLLS];	// the last polls' readings while the DMR path runs (peak hold)

@@ -330,7 +330,9 @@ after TX, detection still runs but the reference does not track readings. This p
 transient observed on one receiver and is not a guarantee for other hardware or conditions. Fixed and adaptive levels
 are independent. The fixed level, including temporary changes, controls audio until a new reference is ready.
 Fixed level 0 stays open and can prevent learning. Adaptive level 0 opens without learning when adaptive reception
-is allowed. Monitor still opens the audio, and a configured RX tone must match.
+is allowed. The FM quick editor and Home select the adaptive level whenever the setting is enabled, even while
+the receiver uses the fixed fallback ([ui.md](ui.md) 3). Monitor still opens the audio, and a configured RX tone
+must match.
 
 The experimental reference is the mean of 40 valid 25 ms polls whose RSSI range is at most 8 and noise range at most
 12; an unstable window restarts and an unavailable noise reading resets the reference. Before and during the window,

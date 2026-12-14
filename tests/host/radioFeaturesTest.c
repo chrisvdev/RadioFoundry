@@ -2448,7 +2448,8 @@ static void test_adaptive_radio(void)
 	settings_end(now);
 	req(RREQ_RELOAD, 0);
 	run(100);
-	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING && sm.view.state == RS_IDLE && !hw.audio);
+	CHECK(sm.view.adaptive_enabled && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING &&
+	      sm.view.state == RS_IDLE && !hw.audio);
 	req(RREQ_MONITOR, 1);
 	CHECK(hw.audio);
 	req(RREQ_MONITOR, 0);
@@ -2471,7 +2472,7 @@ static void test_adaptive_radio(void)
 	sm.set.bcl = RADIO_BCL_OFF;
 	req(RREQ_PTT, 1);
 	run(50);
-	CHECK(sm.view.adaptive_sql == 0);
+	CHECK(sm.view.adaptive_sql == 0 && sm.view.adaptive_enabled);
 	req(RREQ_PTT, 0);
 	run(100);
 	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && hw.audio);
@@ -2480,7 +2481,7 @@ static void test_adaptive_radio(void)
 	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE);
 	req(RREQ_SCAN, RSCAN_ZONE);
 	run(100);
-	CHECK(sm.view.adaptive_sql == 0);
+	CHECK(sm.view.adaptive_sql == 0 && sm.view.adaptive_enabled);
 	req(RREQ_SCAN, RSCAN_STOP);
 	run(100);
 	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_LEARNING);
@@ -2494,7 +2495,7 @@ static void test_adaptive_radio(void)
 	settings_end(now);
 	req(RREQ_RELOAD, 0);
 	run(100);
-	CHECK(sm.view.adaptive_sql == 0 && !sm.adaptive_enabled);
+	CHECK(sm.view.adaptive_sql == 0 && !sm.view.adaptive_enabled);
 
 	start();
 	settings_t *prefs = settings_begin();
@@ -2819,6 +2820,11 @@ static void test_separate_squelch_levels(void)
 	req(RREQ_ADAPTIVE_SQL_RELEARN, 0);
 	run(1500);
 	CHECK(sm.view.squelch == 0 && sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_WAITING && hw.audio);
+	req(RREQ_ADAPTIVE_SQUELCH, 1);
+	run(100);
+	CHECK(sm.view.adaptive_enabled && sm.view.adaptive_squelch == 3 && sm.view.squelch == 0 &&
+	      sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_WAITING && hw.audio);
+	req(RREQ_ADAPTIVE_SQUELCH, -1);
 	req(RREQ_SQUELCH, 7);
 	run(1500);
 	CHECK(sm.view.adaptive_sql == RADIO_ADAPTIVE_SQL_ACTIVE && !hw.audio);
@@ -2834,6 +2840,15 @@ static void test_separate_squelch_levels(void)
 	settings_t saved;
 	settings_read(&saved);
 	CHECK(sm.view.vfo && saved.adaptive_squelch == 5 && saved.squelch == 7);
+
+	radio_req_t queued = { RREQ_ADAPTIVE_SQUELCH, 1, 0 };
+	settings_begin()->adaptive_sql = 0;
+	settings_end(now);
+	req(RREQ_RELOAD, 0);
+	run(100);
+	CHECK(!sm.view.adaptive_enabled);
+	radio_sm_request(&sm, &queued, now);
+	CHECK(sm.view.adaptive_squelch == 5 && sm.view.squelch == 7);
 }
 
 static void test_fine_squelch(void)

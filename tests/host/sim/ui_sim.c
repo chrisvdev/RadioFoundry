@@ -1632,6 +1632,11 @@ void sim_adaptive_sql(uint8_t state)
 	view.adaptive_sql = state;
 	changed();
 }
+void sim_adaptive_enabled(bool enabled)
+{
+	view.adaptive_enabled = enabled;
+	changed();
+}
 #endif
 void radio_req_power(int8_t dir)
 {
@@ -2239,6 +2244,11 @@ static void sim_tune(int pane)
 		view.ch = k->ch;
 		view.power = k->power;
 		view.squelch = k->squelch;
+#if CONFIG_ADAPTIVE_SQL
+		view.adaptive_squelch = k->adaptive_squelch;
+		view.fixed_squelch_temp = k->fixed_squelch_temp;
+		view.adaptive_squelch_temp = k->adaptive_squelch_temp;
+#endif
 		view.temp = k->temp;
 		view.temporary = k->temporary;
 		view.split = k->split;
@@ -2719,6 +2729,9 @@ void ui_svc_next_aes_key(channel_t *c)
 void sim_reset(const sim_geom_t *g, sim_map_t map)
 {
 	sim_setting_fail = false;
+#if CONFIG_ADAPTIVE_SQL
+	sim_late[UI_SET_ADAPTIVE_SQUELCH_LEVEL - UI_SET_RAM_COUNT] = 5;
+#endif
 	emergency_on = false;
 	sim_foreign = sim_held = false;
 	disp.width = g->w;
