@@ -31,6 +31,12 @@ MCU_DEFS += -DGFX_FB_BYTES=$(DM32_FB_BYTES)u
 # USRP voice over UDP: received audio alone is 352 B every 20 ms (about 17.6 KB/s before PPP, IP and UDP headers),
 # more than the programming cable's 115200 baud PPP link carries (about 11.5 KB/s each way)
 CONFIG_NET_USRP ?= n
+# The maximal CI image needs LTO to fit alongside the fork's squelch and signal meter.
+MAXIMAL_VARS := LTO=1
+ifeq ($(LTO),1)
+# LTO's P25 trunk decode call chain needs more space on the modem task.
+MCU_DEFS += -DDMR_TASK_STACK=576
+endif
 # VOX reads the microphone level through hal_power_t.mic_level, which this board doesn't have yet
 CONFIG_VOX ?= n
 # The platform's three TCP connections; a fourth costs about 1.4 KB of main RAM. ci's maximal configuration has
@@ -42,3 +48,15 @@ BOARD_UNSUPPORTED += NAND_STORAGE	# the data flash is SPI NOR, GD25Q128 class (d
 BOARD_NOT_WRITTEN += VOX	# no hal_power_t.mic_level hook yet
 BOARD_NOT_WRITTEN += AUDIO_PROBE	# no board.audio_tap yet
 BOARD_NOT_WRITTEN += NET_USRP	# USRP's 8 kHz PCM both ways needs more than the host link's 115200 baud
+BOARD_UNSUPPORTED += SPEAKER_SELECT	# no speaker besides the one in the radio
+# Bench knobs, both on the classic RF section: DM32_DMR_AF_RX_GAIN (radio_dm32.c: the modem's AF receive gain, RF_MODE
+# bits 23:16, 0-255) and DM32_DMR_AF_LEVEL (the FD6818's AF level into the modem in DMR, 0x48 bits 3:0, 0-15; the
+# driver's FD6818_DMR_AF_LEVEL). A value out of range stops the build
+ifneq ($(DM32_DMR_AF_RX_GAIN),)
+MCU_DEFS += -DDM32_DMR_AF_RX_GAIN=$(DM32_DMR_AF_RX_GAIN)
+endif
+ifneq ($(DM32_DMR_AF_LEVEL),)
+MCU_DEFS += -DFD6818_DMR_AF_LEVEL=$(DM32_DMR_AF_LEVEL)
+endif
+# the RF driver reports a synthesizer without lock (fd6818_lock_lost): the lock watch, with RX_EXT
+BOARD_SYNTH_LOCK := y

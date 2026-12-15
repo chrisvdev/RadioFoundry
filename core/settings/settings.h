@@ -267,6 +267,8 @@ typedef struct {
 	uint8_t smeter_vhf;		// 0 default, else correction + 31 (1..61)
 	uint8_t smeter_uhf;		// 0 default, else correction + 31 (1..61)
 	uint8_t smeter_smooth_off;	// 0 on, 1 off
+	uint8_t signal_layout;		// 1: signal reading uses sound_flags bits 2-3
+	uint8_t reserved_signal[3];
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size
@@ -404,10 +406,13 @@ static inline void settings_set_crash_contact(settings_t *s, uint16_t num)
 	s->updown_home = (uint8_t)((s->updown_home & 0x83u) | (((num >> 6) & 0x1Fu) << 2));
 }
 
-// settings_t.sound_flags (bit 3 reserved, 0)
+// settings_t.sound_flags
 #define SETTINGS_KNOB_LOCK		0x01u	// the volume knob does nothing while the keys are locked (Settings > Key lock > Knob when locked Off)
-#define SETTINGS_SMETER_TEXT_SHIFT	1
-#define SETTINGS_SMETER_TEXT_MASK	0x06u
+#define SETTINGS_SOUND_HANDSET_SPK	0x02u	// the hand microphone's speaker plays beside the radio's own (Settings > Sound > Hand mic
+						// speaker; 0 = off, as an older record reads). radio_set_speaker_out, SPK_OUT_HANDSET
+#define SETTINGS_SMETER_TEXT_SHIFT	2
+#define SETTINGS_SMETER_TEXT_MASK	0x0Cu
+#define SETTINGS_SIGNAL_LAYOUT		1u
 #define SETTINGS_TONES_OFF_SHIFT	4	// radio_settings_t.tones_off, the radio's own copy of the codeplug's tone keys
 #define SETTINGS_TONES_OFF_MASK		0xF0u
 
@@ -511,19 +516,25 @@ typedef enum {
 typedef struct {
 	uint8_t load;		// settings_load_t
 	bool dirty;		// changes not saved yet
+	uint16_t skipped;	// unusable slots seen at load (torn writes); here, as padding after the bytes would cost RAM
 	uint32_t seq;		// sequence number of the newest page 0 record, the set in force (0 = none)
 	uint32_t saves;		// records written since boot
 	uint32_t erases;	// sectors erased since boot
 	uint32_t failures;	// saves that failed
 	uint16_t sector;	// ring sector holding the newest record (of any page: where the next save follows)
 	uint16_t slot;		// its slot in the sector
-	uint16_t skipped;	// unusable slots seen at load (torn writes)
 } settings_stats_t;
 
 void settings_defaults(settings_t *s);
 
 // Load the newest valid record (after storage_init). Call once, before anything reads the settings
 settings_load_t settings_init(void);
+// The power level count the loaded record was saved under (0: a record from before the count was stored); the board's
+// count when no record was loaded
+uint8_t settings_power_levels_loaded(void);
+// After a channel power migration that failed (codeplug_power_migrate): saves keep the loaded count, so the next start
+// runs the migration again
+void settings_power_levels_keep_loaded(void);
 
 // A consistent copy
 void settings_read(settings_t *out);

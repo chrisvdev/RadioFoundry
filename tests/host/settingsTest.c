@@ -28,7 +28,10 @@ static const hal_flash_map_t map = {
 	.calibration_addr = 0x10000u, .calibration_size = 0x200u,
 };
 
-const board_t board = { .name = "test", .flash = &sim_flash, .power_count = 5 };
+static bool range_foreign(void);
+static bool range_claim(void);
+static const hal_flash_range_t range = { .foreign = range_foreign, .claim = range_claim };
+const board_t board = { .name = "test", .flash = &sim_flash, .flash_range = &range, .power_count = 5 };
 
 static void boot(void)
 {
@@ -413,6 +416,60 @@ static void test_hold_claim(void)
 	CHECK(sim_flash_violations() == 0);
 }
 
+// A range the flash keeps unmounted for foreign data (a NAND ID database range): the region stays ours and usable,
+// and the claim takes the range through board.flash_range, leaving the settings as they are. The other tests see no
+// range (range_is_foreign false)
+static bool range_is_foreign;
+static unsigned range_claims;
+static bool range_foreign(void)
+{
+	return range_is_foreign;
+}
+static bool range_claim(void)
+{
+	if (!range_is_foreign) {
+		return false;
+	}
+	CHECK(storage_claim_pending());		// pending until the claim ends: a host polls it before range_foreign
+	range_claims++;
+	range_is_foreign = false;
+	return true;
+}
+
+static void test_range_claim(void)
+{
+	settings_stats_t st;
+	storage_stats_t ss;
+	uint8_t a[STORAGE_SECTOR];
+
+	sim_flash_create(FLASH_SIZE, &map);
+	boot();
+	settings_begin()->squelch = 6;
+	settings_end(100);
+	settings_poll(5000);
+	CHECK(!storage_claim_request());		// no foreign range: nothing to claim
+	range_is_foreign = true;
+	range_claims = 0;
+	CHECK(storage_region() == STORAGE_REGION_OURS && storage_ready() && storage_range_foreign());
+	storage_get_stats(&ss);
+	CHECK(ss.range_foreign && !ss.claim_pending);
+	fill(a, 3);
+	CHECK(storage_sector_write(0x3000u, a));	// the region works on
+	settings_get_stats(&st);
+	uint32_t seq = st.seq, saves = st.saves, load = st.load;
+	CHECK(storage_claim_request() && storage_claim_pending());
+	settings_poll(6000);
+	CHECK(range_claims == 1 && !storage_claim_pending() && !storage_range_foreign());
+	settings_get_stats(&st);
+	CHECK(st.seq == seq && st.saves == saves && st.load == load);	// no new settings area
+	CHECK(!storage_claim_request());
+	boot();
+	settings_t s;
+	settings_read(&s);
+	CHECK(s.squelch == 6);
+	CHECK(sim_flash_violations() == 0);
+}
+
 static void test_foreign(void)
 {
 	uint8_t a[STORAGE_SECTOR];
@@ -611,6 +668,60 @@ static void put_record(const hal_flash_map_t *m, unsigned sector, unsigned slot,
 	memcpy(&sim_flash_data[m->settings_addr + sector * STORAGE_SECTOR + slot * 256u], r, sizeof(r));
 }
 
+static void test_signal_layout_upgrade(void)
+{
+	settings_t old, actual;
+	settings_stats_t stats;
+	for (unsigned mode = 0; mode < 4; mode++) {
+		for (unsigned cut = 0; cut <= 460; cut++) {
+			sim_flash_create(FLASH_SIZE, &map);
+			settings_defaults(&old);
+			old.adaptive_squelch = 5;
+			old.sound_flags = (uint8_t)(SETTINGS_KNOB_LOCK | (10u << SETTINGS_TONES_OFF_SHIFT) | (mode << 1));
+			put_record(&map, 0, 0, 1, SETTINGS_LAYOUT | (1u << SETTINGS_PAGE_SHIFT), 180,
+				   (const uint8_t *)&old + SETTINGS_PAGE_BYTES, true, true);
+			put_record(&map, 0, 1, 2, SETTINGS_LAYOUT, SETTINGS_PAGE_BYTES, &old, true, true);
+			boot();
+			settings_read(&actual);
+			settings_get_stats(&stats);
+			CHECK(((actual.sound_flags & SETTINGS_SMETER_TEXT_MASK) >> SETTINGS_SMETER_TEXT_SHIFT) == mode);
+			CHECK((actual.sound_flags & ~SETTINGS_SMETER_TEXT_MASK) ==
+			      (SETTINGS_KNOB_LOCK | (10u << SETTINGS_TONES_OFF_SHIFT)) && stats.dirty);
+			sim_flash_cut_after(cut);
+			(void)settings_flush();
+			sim_flash_power_on();
+			boot();
+			settings_read(&actual);
+			CHECK(((actual.sound_flags & SETTINGS_SMETER_TEXT_MASK) >> SETTINGS_SMETER_TEXT_SHIFT) == mode);
+			CHECK((actual.sound_flags & SETTINGS_SOUND_HANDSET_SPK) == 0);
+			CHECK(settings_flush());
+			boot();
+			settings_read(&actual);
+			settings_get_stats(&stats);
+			CHECK(((actual.sound_flags & SETTINGS_SMETER_TEXT_MASK) >> SETTINGS_SMETER_TEXT_SHIFT) == mode &&
+			      actual.signal_layout == SETTINGS_SIGNAL_LAYOUT && !stats.dirty);
+		}
+	}
+
+	// The upstream record uses bit 1 for the handset speaker, not the fork's signal reading.
+	for (unsigned speaker = 0; speaker < 2; speaker++) {
+		sim_flash_create(FLASH_SIZE, &map);
+		settings_defaults(&old);
+		old.sound_flags = speaker ? SETTINGS_SOUND_HANDSET_SPK : 0;
+		put_record(&map, 0, 0, 1, SETTINGS_LAYOUT | (1u << SETTINGS_PAGE_SHIFT), 176,
+			   (const uint8_t *)&old + SETTINGS_PAGE_BYTES, true, true);
+		put_record(&map, 0, 1, 2, SETTINGS_LAYOUT, SETTINGS_PAGE_BYTES, &old, true, true);
+		boot();
+		settings_read(&actual);
+		CHECK((actual.sound_flags & SETTINGS_SOUND_HANDSET_SPK) == old.sound_flags &&
+		      (actual.sound_flags & SETTINGS_SMETER_TEXT_MASK) == 0);
+		CHECK(settings_flush());
+		boot();
+		settings_read(&actual);
+		CHECK((actual.sound_flags & SETTINGS_SOUND_HANDSET_SPK) == old.sound_flags);
+	}
+}
+
 // A set saved before the IP gateway ID was appended (page 1 ended at ds_ip_gateway): it loads with the gateway ID 0,
 // so a radio updated from it drops off-net packets until the owner sets one
 static void test_settings_gateway_upgrade(void)
@@ -685,6 +796,23 @@ static void test_settings_power_levels(void)
 	power_record(1, 5);
 	settings_read(&s);
 	CHECK(s.vfo_power == 4 && s.vfo2_power == 3 && s.master_power == 4 && s.aprs_power == 5 && s.power_levels == 5);
+	CHECK(settings_power_levels_loaded() == 5);
+	// The count a record was saved under, for the codeplug's power migration; the board's goes into the next save, so
+	// the next start reads it
+	power_record(1, 2);
+	CHECK(settings_power_levels_loaded() == 2);
+	CHECK(settings_flush());
+	boot();
+	CHECK(settings_power_levels_loaded() == 5);
+	// A migration that failed keeps the old count in every save until a start migrates again
+	power_record(1, 2);
+	settings_power_levels_keep_loaded();
+	settings_begin()->squelch = 4;
+	settings_end(1);
+	CHECK(settings_flush());
+	boot();
+	settings_read(&s);
+	CHECK(settings_power_levels_loaded() == 2 && s.squelch == 4);
 	// A level chosen after the reset is saved with the count, and kept
 	power_record(1, 0);
 	settings_begin()->master_power = 1;
@@ -1034,8 +1162,9 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, adaptive_sql), 407 },
 		{ offsetof(settings_t, aes_mi_res), 408 },
 		{ offsetof(settings_t, adaptive_squelch), 412 },
+		{ offsetof(settings_t, signal_layout), 416 },
 	};
-	CHECK(sizeof(settings_t) == 416);
+	CHECK(sizeof(settings_t) == 420);
 	for (unsigned i = 0; i < sizeof(offs) / sizeof(offs[0]); i++) {
 		if (offs[i].got != offs[i].want) {
 			printf("FAIL settings_t field %u at %zu, layout 1 has it at %zu\n", i, offs[i].got, offs[i].want);
@@ -1362,6 +1491,7 @@ int main(void)
 	test_settings_cuts();
 	test_settings_versions();
 	test_foreign();
+	test_range_claim();
 	test_hold_claim();
 	test_native_and_jobs();
 	test_settings_layout();
@@ -1374,6 +1504,7 @@ int main(void)
 	test_map_for();
 	test_settings_pages();
 	test_settings_gateway_upgrade();
+	test_signal_layout_upgrade();
 	test_settings_power_levels();
 	test_settings_bad_records();
 	test_settings_worn_sector();

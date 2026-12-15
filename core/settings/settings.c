@@ -29,7 +29,8 @@ _Static_assert(SETTINGS_PAGES <= SETTINGS_PAGES_MAX, "settings_t outgrew its pag
 _Static_assert(sizeof(settings_t) % 4 == 0, "settings_t has tail padding");
 _Static_assert(offsetof(settings_t, dual_b) == SETTINGS_PAGE_BYTES, "page 1 starts at its first field");
 _Static_assert(offsetof(settings_t, ref_trim_ppb) % 2 == 0, "ref_trim_ppb is aligned");
-_Static_assert(sizeof(settings_t) == 416, "settings_t changed size: update docs/spec/settings-store.md 3 and this");
+_Static_assert(sizeof(settings_t) == 420, "settings_t changed size: update docs/spec/settings-store.md 3 and this");
+_Static_assert(offsetof(settings_t, signal_layout) == 416, "legacy signal layout moved");
 
 static settings_t live;			// under the quick lock
 static settings_t saved;		// what the newest record holds (or the defaults)
@@ -55,6 +56,7 @@ static void migrate_adaptive_squelch(settings_t *s)
 void settings_defaults(settings_t *s)
 {
 	memset(s, 0, sizeof(*s));
+	s->signal_layout = SETTINGS_SIGNAL_LAYOUT;
 	s->squelch = SETTINGS_UNSET8;
 	s->vfo_power = SETTINGS_UNSET8;
 	s->vfo_ts = 1;
@@ -174,6 +176,7 @@ settings_load_t settings_init(void)
 	}
 	// First pass: the newest record of any page (where the next save follows) and the newest page 0 (the set)
 	bool have0 = false;
+	uint16_t page1_len = 0;
 	uint32_t seq0 = 0, seq_any = 0;
 	uint16_t sec0 = 0, sl0 = 0;
 	storage_lock();
@@ -235,6 +238,8 @@ settings_load_t settings_init(void)
 			}
 			if (found && read_slot(sk, lk, r) == SLOT_VALID) {
 				uint16_t nk = (uint16_t)(r[10] | (r[11] << 8));
+				if (k == 1)
+					page1_len = nk;
 				memcpy((uint8_t *)&live + k * SETTINGS_PAGE_BYTES, &r[HDR], nk < page_len(k) ? nk : page_len(k));
 				whole = whole && nk == page_len(k) && qk == seq0 - k;
 				valid_mask |= 1u << sk;	// part of the set in force: saves must not erase it either
@@ -243,13 +248,38 @@ settings_load_t settings_init(void)
 			}
 		}
 		stats.load = whole ? SETTINGS_LOADED : SETTINGS_UPGRADED;
-		power_levels_check(&live);
 	}
+	uint8_t levels = live.power_levels;	// as loaded (settings_power_levels_loaded reads it from saved)
+	power_levels_check(&live);	// the defaults hold the board's count: nothing to do
 	storage_unlock();
 	migrate_adaptive_squelch(&live);
 	saved = live;
-	dirty = false;
+	bool legacy_signal = page1_len == offsetof(settings_t, signal_layout) - SETTINGS_PAGE_BYTES;
+	if (legacy_signal) {
+		unsigned mode = (live.sound_flags & 0x06u) >> 1;
+		live.sound_flags = (uint8_t)((live.sound_flags & ~0x0Eu) | (mode << SETTINGS_SMETER_TEXT_SHIFT));
+		saved.signal_layout = 0;
+	}
+	// The board's count goes into the next save: until then each start would read the record as of the old count
+	saved.power_levels = levels;
+	dirty = legacy_signal || levels != live.power_levels;
 	return (settings_load_t)stats.load;
+}
+
+uint8_t settings_power_levels_loaded(void)
+{
+	storage_quick_lock();
+	uint8_t n = saved.power_levels;	// the stored record's until a save writes the board's
+	storage_quick_unlock();
+	return n;
+}
+
+void settings_power_levels_keep_loaded(void)
+{
+	storage_quick_lock();
+	live.power_levels = saved.power_levels;	// saves keep the old count, so the next start migrates again
+	dirty = memcmp(&live, &saved, sizeof(live)) != 0;
+	storage_quick_unlock();
 }
 
 // Before settings_init: the defaults
@@ -481,8 +511,11 @@ static void attach(uint32_t now_ms)
 
 void settings_poll(uint32_t now_ms)
 {
-	if (storage_claim_pending() && storage_claim()) {
-		attach(now_ms);
+	if (storage_claim_pending()) {
+		bool region = storage_region() == STORAGE_REGION_FOREIGN;	// not a range claim: the settings area is new
+		if (storage_claim() && region) {
+			attach(now_ms);
+		}
 	}
 	if (dirty && have_flash && !held && (now_ms - changed_ms) >= SETTINGS_SAVE_DELAY_MS) {
 		save_now();

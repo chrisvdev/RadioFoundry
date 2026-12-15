@@ -550,7 +550,11 @@ def test_signal_reading_setting(home):
     before = as_int(storage(r).get("settings.smeter_text"))
     if before is None:
         skip("not_built", "firmware without settings.smeter_text")
-    row = 7 if "UI_COLOR" in r.features() else 4
+    version = r.version()
+    if "off" not in version or "display" not in version:
+        skip("not_built", "firmware without the complete build switches or display format")
+    color = not version["display"].endswith("x1") and "UI_COLOR" not in version["off"].split(",")
+    row = 7 if color else 4
     for key in ("ok", "7", "2"):
         r.press(key)
     wait_screen(r, "group")
@@ -875,3 +879,24 @@ def test_factory_reset(home):
     assert as_int(s.get("settings.failures"), 0) == 0, s
     # The channel position goes back to the default (another zone), so the zone count says the codeplug stayed
     assert r.core().get("zone_count") == zones, "the codeplug changed"
+
+
+@pytest.mark.feature("debuglink")
+def test_brightness_override(radio):
+    """SETTING 38 holds the backlight at a brightness without storing it (debuglink.md 3.8): the light follows it while
+    awake, 0 gives the stored setting back, and the stored set.brightness never changes."""
+    radio.ensure_awake()
+    stored = radio.view(["audio"]).get("set.brightness")
+    try:
+        for pct in (50, 10):
+            radio.link.setting("brightness", pct)
+            radio.link.wake()
+            radio.wait_for(lambda v, p=pct: as_int(v.get("ui.backlight")) == p, sections=("link",),
+                           what=f"backlight {pct} %")
+            assert radio.view(["audio"]).get("set.brightness") == stored
+    finally:
+        radio.link.setting("brightness", 0)
+    radio.link.wake()
+    if stored is not None:
+        radio.wait_for(lambda v: as_int(v.get("ui.backlight")) == as_int(stored), sections=("link",),
+                       what="the stored brightness back")
