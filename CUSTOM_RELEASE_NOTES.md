@@ -4,15 +4,18 @@
 
 ## Changes
 
-- Show received signal strength in dBm and S units, with 11 segments from S1 to S9+20 and a numeric reading
-  for stronger signals.
-- Align the four status-bar signal bars with the S scale. The night theme remains red and monochrome displays
-  remain readable.
+- Choose whether to show the signal reading in S units, dBm, both, or neither.
 - Adjust the S-meter calibration independently for VHF and UHF, from -30 to +30 dB in 1 dB steps.
 - Smooth falling signal readings by default. This can be disabled in settings; rising readings respond immediately.
 - Keep the displayed dBm, receiver RSSI, and squelch behavior unchanged by these adjustments.
+- Integrate RadioFoundry updates through commit `0a3e135`, including receive range, DMR audio, and battery saver
+  changes. The custom fixed squelch scale and independent adaptive squelch level remain in place.
 
 ## Testing and limitations
 
-- The calibration and smoothing changes have not yet been tested on a radio. S readings are approximate until
-  calibrated against a known signal.
+- The integrated build passed host tests and firmware builds, but has not yet been verified on a radio.
+  S readings are approximate until calibrated against a known signal.
+- After upgrading from an older custom build, enable adaptive squelch again if it was previously enabled and check
+  the Bluetooth setting. The signal display selection migrates from the known previous custom settings layout;
+  settings from other firmware with the same record length cannot be identified reliably.
+- Returning to an older firmware can change or misinterpret settings. Review them after downgrading.
