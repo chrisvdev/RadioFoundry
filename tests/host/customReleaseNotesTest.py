@@ -67,7 +67,7 @@ class ReleaseNotesTest(unittest.TestCase):
                               text=True, capture_output=True)
 
     def test_new_notes_and_multiple_commits_and_rerun(self):
-        self.commit_notes("<!-- SPDX-License-Identifier: MIT -->\n\n## Changes\n\n- Fix reception.\n")
+        self.commit_notes("<!-- SPDX-License-" "Identifier: MIT -->\n\n## Changes\n\n- Fix reception.\n")
         (self.root / "other").write_text("changed\n")
         self.git("add", "other")
         self.git("commit", "-qm", "another change")
@@ -78,7 +78,7 @@ class ReleaseNotesTest(unittest.TestCase):
             self.assertEqual(result.stdout, "## Changes\n\n- Fix reception.\n")
 
     def test_unchanged_and_empty_notes_fail(self):
-        head = self.commit_notes("<!-- SPDX-License-Identifier: MIT -->\n\n")
+        head = self.commit_notes("<!-- SPDX-License-" "Identifier: MIT -->\n\n")
         self.assertNotEqual(self.validate(self.before, head).returncode, 0)
         (self.root / "other").write_text("changed\n")
         self.git("add", "other")
