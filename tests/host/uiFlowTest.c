@@ -2177,6 +2177,99 @@ static void station_checks(void)
 	}
 }
 
+static void signal_display_checks(void)
+{
+	char err[300];
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		if (!sim_run("dlvfo:146520000 dlmode:fm fmrx", err, sizeof err)) {
+			printf("FAIL signal display setup [%s]: %s\n", sim_geoms[g].name, err);
+			fails++;
+		} else {
+			static const char *const labels[] = { "S9+16", "-77 dBm", "S9+16 -77 dBm", NULL };
+			radio_view_t v = *sim_view();
+			v.rssi_dbm = -77;
+			ui_app_tick(&v, sim_now());
+			for (int mode = 0; mode < UI_SMETER_TEXT_COUNT; mode++) {
+				ui_apply_setting(UI_SET_SMETER_TEXT, mode);
+				ui_draw_home(&v, &ui_st);
+				int x, y, w, h;
+				for (int candidate = 0; candidate < UI_SMETER_TEXT_NONE; candidate++) {
+					bool shown = sim_text_bounds(labels[candidate], &x, &y, &w, &h);
+					if (shown != (candidate == mode)) {
+						printf("FAIL signal display mode %d [%s]\n", mode, sim_geoms[g].name);
+						fails++;
+					}
+				}
+				if (mode == UI_SMETER_TEXT_NONE &&
+				    gfx_get_pixel(0, ui_layout.activity_y + ui_layout.small->h / 4) != ui_col.rx &&
+				    gfx_get_pixel(0, ui_layout.activity_y + ui_layout.medium->h / 4) != ui_col.rx) {
+					printf("FAIL signal display bar [%s]\n", sim_geoms[g].name);
+					fails++;
+				}
+			}
+			v.rssi_dbm = 0;
+			ui_app_tick(&v, sim_now());
+			for (int mode = 0; mode < UI_SMETER_TEXT_COUNT; mode++) {
+				int x, y, w, h;
+				ui_apply_setting(UI_SET_SMETER_TEXT, mode);
+				ui_draw_home(&v, &ui_st);
+				if (sim_text_bounds("--", &x, &y, &w, &h) != (mode != UI_SMETER_TEXT_NONE)) {
+					printf("FAIL signal display unknown mode %d [%s]\n", mode, sim_geoms[g].name);
+					fails++;
+				}
+			}
+		}
+	}
+	static const char *const rx_labels[] = { "S9+22", "-71 dBm", "S9+22 -71 dBm" };
+	static const char *const rx_scripts[] = {
+		"rx:9991234,91,g",
+#if CONFIG_DUAL_WATCH
+		"receivers:2 quick 7 ctx 3 5 ok rxa:9991234,91,g wait:300",
+#endif
+	};
+	for (size_t i = 0; i < sizeof rx_scripts / sizeof rx_scripts[0]; i++) {
+		sim_reset(sim_geom_find("320x240"), SIM_MAP_K);
+		if (!sim_run(rx_scripts[i], err, sizeof err)) {
+			printf("FAIL signal display receive setup %zu: %s\n", i, err);
+			fails++;
+			continue;
+		}
+		for (int mode = 0; mode < UI_SMETER_TEXT_COUNT; mode++) {
+			ui_apply_setting(UI_SET_SMETER_TEXT, mode);
+			ui_draw_home(sim_view(), &ui_st);
+			int x, y, w, h;
+			for (int candidate = 0; candidate < UI_SMETER_TEXT_NONE; candidate++) {
+				bool shown = sim_text_bounds(rx_labels[candidate], &x, &y, &w, &h);
+				if (shown != (candidate == mode)) {
+					printf("FAIL signal display receive %zu mode %d\n", i, mode);
+					fails++;
+				}
+			}
+		}
+	}
+	sim_reset(sim_geom_find("240x320"), SIM_MAP_K);
+#if CONFIG_UI_COLOR
+	const char *menu = "ok 7 2 down down down down down down down";
+#else
+	const char *menu = "ok 7 2 down down down down";
+#endif
+	if (!sim_run(menu, err, sizeof err) || !sim_run("ok", err, sizeof err) ||
+	    ui_svc_setting_get(UI_SET_SMETER_TEXT) != UI_SMETER_TEXT_DBM ||
+	    ui_st.smeter_text != UI_SMETER_TEXT_DBM) {
+		printf("FAIL signal display selector: %s\n", err);
+		fails++;
+	}
+	sim_fail_setting(true);
+	if (!sim_run("ok expect:toast=Couldn't_save:_try_again", err, sizeof err) ||
+	    ui_svc_setting_get(UI_SET_SMETER_TEXT) != UI_SMETER_TEXT_DBM ||
+	    ui_st.smeter_text != UI_SMETER_TEXT_DBM) {
+		printf("FAIL signal display save error: %s\n", err);
+		fails++;
+	}
+	sim_fail_setting(false);
+}
+
 // A radio without a battery (CAP_NO_BATTERY), at every display class: no percentage in the status strip, no battery
 // warning, and no Battery saver or Low battery warning in the lists. With a
 // battery they are all there
@@ -2963,6 +3056,7 @@ static void smeter_checks(void)
 	char err[300];
 	for (int g = 0; g < sim_geom_count; g++) {
 		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		ui_apply_setting(UI_SET_SMETER_TEXT, UI_SMETER_TEXT_BOTH);
 		if (!sim_run("dlvfo:146520000 dlmode:fm fmrx expect:shows=S9+9_-84_dBm", err, sizeof err)) {
 			printf("FAIL S meter FM [%s]: %s\n", sim_geoms[g].name, err);
 			fails++;
@@ -2992,6 +3086,7 @@ static void smeter_checks(void)
 			for (size_t t = 0; t < sizeof themes / sizeof themes[0]; t++) {
 				char script[100];
 				sim_reset(&sim_geoms[g], SIM_MAP_K);
+				ui_apply_setting(UI_SET_SMETER_TEXT, UI_SMETER_TEXT_BOTH);
 				snprintf(script, sizeof script, "theme:%s dlvfo:146520000 dlmode:fm fmrx", themes[t]);
 				if (!sim_run(script, err, sizeof err)) {
 					printf("FAIL S meter theme setup [%s]: %s\n", sim_geoms[g].name, err);
@@ -3012,6 +3107,7 @@ static void smeter_checks(void)
 		}
 #endif
 		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		ui_apply_setting(UI_SET_SMETER_TEXT, UI_SMETER_TEXT_BOTH);
 		if (!sim_run("rx:9991234,91,g expect:shows=S9+22_-71_dBm", err, sizeof err)) {
 			printf("FAIL S meter DMR [%s]: %s\n", sim_geoms[g].name, err);
 			fails++;
@@ -3037,6 +3133,7 @@ static void smeter_checks(void)
 			fails++;
 		}
 		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		ui_apply_setting(UI_SET_SMETER_TEXT, UI_SMETER_TEXT_BOTH);
 		if (!sim_run("dlvfo:146520000 dlmode:fm mondown expect:shows=S8_-95_dBm", err, sizeof err)) {
 			printf("FAIL S meter monitor [%s]: %s\n", sim_geoms[g].name, err);
 			fails++;
@@ -3044,6 +3141,7 @@ static void smeter_checks(void)
 	}
 #if CONFIG_SMETER_ADJUST
 	sim_reset(sim_geom_find("240x320"), SIM_MAP_K);
+	ui_apply_setting(UI_SET_SMETER_TEXT, UI_SMETER_TEXT_BOTH);
 	if (!sim_run("dlvfo:146520000 dlmode:fm fmrx", err, sizeof err)) {
 		printf("FAIL S meter adjustment setup: %s\n", err);
 		fails++;
@@ -3076,6 +3174,7 @@ static void smeter_checks(void)
 		}
 	}
 	sim_reset(sim_geom_find("240x320"), SIM_MAP_K);
+	ui_apply_setting(UI_SET_SMETER_TEXT, UI_SMETER_TEXT_BOTH);
 	if (!sim_run("rx:9991234,91,g", err, sizeof err)) {
 		printf("FAIL S meter DMR adjustment setup: %s\n", err);
 		fails++;
@@ -3095,6 +3194,7 @@ static void smeter_checks(void)
 #endif
 #if CONFIG_DUAL_WATCH
 	sim_reset(sim_geom_find("320x240"), SIM_MAP_K);
+	ui_apply_setting(UI_SET_SMETER_TEXT, UI_SMETER_TEXT_BOTH);
 	if (!sim_run("receivers:2 quick 7 ctx 3 5 ok rxa:9991234,91,g wait:300 "
 		     "expect:shows=S9+22_-71_dBm", err, sizeof err)) {
 		printf("FAIL S meter dual watch: %s\n", err);
@@ -3356,6 +3456,7 @@ int main(void)
 	volume_bar_checks();
 #endif
 	title_row_checks();
+	signal_display_checks();
 	smeter_checks();
 #if CONFIG_UI_COLOR
 	night_checks();

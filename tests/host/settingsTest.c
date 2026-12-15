@@ -151,6 +151,7 @@ static void test_settings_basic(void)
 	w->smeter_vhf = 1;
 	w->smeter_uhf = 61;
 	w->smeter_smooth_off = 1;
+	w->sound_flags |= SETTINGS_SMETER_TEXT_MASK;
 	strcpy(w->radio_name, "Q0TEST");
 	w->accent = SETTINGS_AUDIO_NO_NOISE_REDUCTION | SETTINGS_AUDIO_AGC | 3u;	// beside a highlight color
 	settings_end(1000);
@@ -179,6 +180,7 @@ static void test_settings_basic(void)
 	CHECK(st.load == SETTINGS_LOADED && st.seq == 2);
 	CHECK(s.vfo_rx_hz == 146520000 && s.squelch == 4 && strcmp(s.radio_name, "Q0TEST") == 0);
 	CHECK(s.smeter_vhf == 1 && s.smeter_uhf == 61 && s.smeter_smooth_off == 1);
+	CHECK((s.sound_flags & SETTINGS_SMETER_TEXT_MASK) == SETTINGS_SMETER_TEXT_MASK);
 	CHECK(s.accent == (SETTINGS_AUDIO_NO_NOISE_REDUCTION | SETTINGS_AUDIO_AGC | 3u));
 
 	// A change undone before the save: nothing written

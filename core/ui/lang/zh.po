@@ -4015,6 +4015,11 @@ msgid "Hint row"
 msgstr "提示行"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_SIGNAL_READING"
+msgid "Signal reading"
+msgstr "信号读数"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_SMETER_SMOOTH"
 msgid "Smooth S meter"
 msgstr "信号表平均"

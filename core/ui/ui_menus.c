@@ -6829,6 +6829,14 @@ static const tr_id_t n_sigout_local[] = { TRN(VALUE_DEFAULT, "Default"), TRN(VAL
 #define LIST(nm, syn_, sid, v, nms) { nm, syn_, ST_LIST, sid, sizeof v / sizeof v[0], { .values = v, .names = nms } }
 #define ACTION(nm, syn_, a) { nm, syn_, ST_ACTION, a, 0, { { 0, 0, 0, NULL } } }
 
+static const int16_t v_smeter_text[] = {
+	UI_SMETER_TEXT_S, UI_SMETER_TEXT_DBM, UI_SMETER_TEXT_BOTH, UI_SMETER_TEXT_NONE
+};
+static const tr_id_t n_smeter_text[] = {
+	TRX(SET_VALUE_SIGNAL_S, "S"), TRX(SET_VALUE_SIGNAL_DBM, "dBm"),
+	TRX(SET_VALUE_SIGNAL_BOTH, "S + dBm"), TRN(VALUE_NONE, "None")
+};
+
 static const set_item_t s_sound[] = {
 	NUMBER(TRN(TITLE_VOLUME, "Volume"), "speaker loudness", UI_SET_VOLUME, 0, RADIO_VOLUME_MAX, 1, NULL),
 	TOGGLE(TRN(SET_LABEL_KEY_TONES, "Key tones"), "beep", UI_SET_KEY_TONES),
@@ -6882,6 +6890,8 @@ static const set_item_t s_display[] = {
 #endif
 	TOGGLE(TRN(SET_LABEL_LARGE_TEXT, "Large text"), "accessibility", UI_SET_LARGE_TEXT),
 	TOGGLE(TRN(SET_LABEL_HINT_ROW, "Hint row"), "help", UI_SET_HINTS),
+	LIST(TRN(SET_LABEL_SIGNAL_READING, "Signal reading"), "S meter dBm RSSI", UI_SET_SMETER_TEXT,
+	     v_smeter_text, n_smeter_text),
 #if CONFIG_SMETER_ADJUST
 	TOGGLE(TRN(SET_SMETER_SMOOTH, "Smooth S meter"), "signal RSSI", UI_SET_SMETER_SMOOTH),
 #endif

@@ -2086,7 +2086,7 @@ void ui_app_init(void)
 					  UI_SET_ALIAS_SHOW, UI_SET_PTT_LOCKED, UI_SET_HEAR_ALL_DEFAULT, UI_SET_MESSAGE_TONE,
 					  UI_SET_UPDOWN_HOME, UI_SET_LABEL_FIRST, UI_SET_LOW_BATTERY, UI_SET_AUTO_OFF_MIN, UI_SET_THEME, UI_SET_ACCENT,
 					  UI_SET_STRIP, UI_SET_VIBRATE, UI_SET_VOLUME, UI_SET_LANGUAGE,
-					  UI_SET_KNOB_WHEN_LOCKED,
+					  UI_SET_KNOB_WHEN_LOCKED, UI_SET_SMETER_TEXT,
 #if CONFIG_SMETER_ADJUST
 					  UI_SET_SMETER_VHF, UI_SET_SMETER_UHF, UI_SET_SMETER_SMOOTH,
 #endif
@@ -2146,6 +2146,12 @@ static uint16_t clamp_u16(int32_t v) { return (uint16_t)(v < 0 ? 0 : v > 0xFFFF 
 void ui_apply_setting(uint8_t id, int32_t v)
 {
 	switch (id) {
+	case UI_SET_SMETER_TEXT:
+		if (v >= 0 && v < UI_SMETER_TEXT_COUNT) {
+			ui_st.smeter_text = (uint8_t)v;
+			dirty = true;
+		}
+		break;
 #if CONFIG_SMETER_ADJUST
 	case UI_SET_SMETER_VHF:
 	case UI_SET_SMETER_UHF:

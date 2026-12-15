@@ -2729,6 +2729,7 @@ void ui_svc_next_aes_key(channel_t *c)
 void sim_reset(const sim_geom_t *g, sim_map_t map)
 {
 	sim_setting_fail = false;
+	sim_late[UI_SET_SMETER_TEXT - UI_SET_RAM_COUNT] = UI_SMETER_TEXT_S;
 #if CONFIG_SMETER_ADJUST
 	sim_late[UI_SET_SMETER_VHF - UI_SET_RAM_COUNT] = 0;
 	sim_late[UI_SET_SMETER_UHF - UI_SET_RAM_COUNT] = 0;

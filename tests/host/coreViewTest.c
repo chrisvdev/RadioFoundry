@@ -32,6 +32,25 @@ uint32_t codeplug_channel_errors(void) { return UINT32_MAX; }
 void radio_req_stats(uint32_t *handled, uint32_t *dropped) { *handled = *dropped = UINT32_MAX; }
 uint32_t radio_view_serial(void) { return UINT32_MAX; }
 bool radio_view_wakes(const radio_view_t *v) { return v->state != RS_IDLE; }
+static settings_t settings;
+settings_t *settings_begin(void) { return &settings; }
+void settings_end(uint32_t now_ms) { (void)now_ms; }
+void settings_get_stats(settings_stats_t *s) { memset(s, 0, sizeof *s); }
+void storage_get_stats(storage_stats_t *s) { memset(s, 0, sizeof *s); }
+codeplug_source_t codeplug_source(void) { return CODEPLUG_OPENFW; }
+uint32_t codeplug_serial(void) { return 0; }
+void codeplug_evidence(uint16_t *good, uint16_t *bad) { *good = *bad = 0; }
+bool codeplug_foreign(void) { return false; }
+codeplug_accept_t codeplug_acceptance(void) { return CODEPLUG_ACCEPT_NO; }
+void zone_edit_stats(uint32_t *applied, uint8_t *last) { *applied = *last = 0; }
+bool storage_job_busy(void) { return false; }
+storage_region_t storage_region(void) { return STORAGE_REGION_OURS; }
+uint32_t hal_millis(void) { return 0; }
+#if CONFIG_REF_TRIM
+int16_t radio_ref_trim(void) { return 0; }
+#endif
+uint8_t lang_find(int32_t value) { (void)value; return 0; }
+const char *lang_code(uint8_t i) { (void)i; return "en"; }
 #if CONFIG_SATELLITE_TLE
 bool radio_get_satellite_view(radio_satellite_view_t *v) { memset(v, 0, sizeof *v); return false; }
 #endif
@@ -131,6 +150,17 @@ int main(void)
 	v.scan = 0;
 	v.sql_diag_valid = false;
 	check_view(&v, "sql_open_below=unavailable\n");
+	for (unsigned mode = 0; mode < 4; mode++) {
+		char text[DL_REPLY_MAX], expected[32];
+		settings.sound_flags = (uint8_t)((mode << SETTINGS_SMETER_TEXT_SHIFT) | 0xf1);
+		dl_text_init(&t, text, DL_REPLY_MAX - 6u - 16u);
+		storage_section(&t);
+		text[t.len] = '\0';
+		snprintf(expected, sizeof expected, "settings.smeter_text=%u\n", mode);
+		CHECK(!t.full);
+		CHECK(strstr(text, expected) != NULL);
+		CHECK(strstr(text, "zone.edit_last=") != NULL);
+	}
 	printf("coreViewTest: %d failures\n", failures);
 	return failures != 0;
 }

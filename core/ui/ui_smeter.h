@@ -7,6 +7,10 @@
 #include <stdint.h>
 #include "config.h"
 
+enum {
+	UI_SMETER_TEXT_S, UI_SMETER_TEXT_DBM, UI_SMETER_TEXT_BOTH, UI_SMETER_TEXT_NONE, UI_SMETER_TEXT_COUNT
+};
+
 typedef struct {
 	int32_t dbm;
 	bool valid;

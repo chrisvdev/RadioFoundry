@@ -246,6 +246,8 @@ static __attribute__((noinline)) int32_t setting_get_radio(uint8_t id)
 static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 {
 	switch (id) {
+	case UI_SET_SMETER_TEXT:
+		return (SETTINGS_FIELD(sound_flags) & SETTINGS_SMETER_TEXT_MASK) >> SETTINGS_SMETER_TEXT_SHIFT;
 #if CONFIG_SMETER_ADJUST
 	case UI_SET_SMETER_VHF:
 	case UI_SET_SMETER_UHF: {
@@ -458,6 +460,14 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	}
 #endif
 	switch (id) {
+	case UI_SET_SMETER_TEXT:
+		if (value < 0 || value >= UI_SMETER_TEXT_COUNT)
+			return false;
+		st = settings_begin();
+		st->sound_flags = (uint8_t)((st->sound_flags & ~SETTINGS_SMETER_TEXT_MASK) |
+					    ((uint8_t)value << SETTINGS_SMETER_TEXT_SHIFT));
+		settings_end(hal_millis());
+		return true;
 #if CONFIG_SMETER_ADJUST
 	case UI_SET_SMETER_VHF:
 	case UI_SET_SMETER_UHF:

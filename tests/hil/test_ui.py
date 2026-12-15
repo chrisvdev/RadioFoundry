@@ -543,6 +543,37 @@ def ui_flags(r):
     return as_int(storage(r).get("settings.ui_flags"))
 
 
+@pytest.mark.feature("ui_settings")
+def test_signal_reading_setting(home):
+    """Settings > Display > Signal reading cycles through four stored modes and restores the original."""
+    r = home
+    before = as_int(storage(r).get("settings.smeter_text"))
+    if before is None:
+        skip("not_built", "firmware without settings.smeter_text")
+    row = 7 if "UI_COLOR" in r.features() else 4
+    for key in ("ok", "7", "2"):
+        r.press(key)
+    wait_screen(r, "group")
+    for _ in range(row):
+        r.press("down")
+    r.wait_for(lambda v: as_int(v.get("ui.focus")) == row, sections=("link",), what="Signal reading row")
+    try:
+        for step in range(1, 5):
+            expected = (before + step) % 4
+            r.press("ok")
+            r.wait_for(lambda v: as_int(v.get("settings.smeter_text")) == expected, sections=("storage",),
+                       what=f"signal reading mode {expected}")
+    finally:
+        current = as_int(storage(r).get("settings.smeter_text"))
+        if current is not None:
+            for _ in range((before - current) % 4):
+                r.press("ok")
+            r.wait_for(lambda v: as_int(v.get("settings.smeter_text")) == before, sections=("storage",),
+                       what="original signal reading restored")
+        r.press("back", LONG)
+        wait_screen(r, "home")
+
+
 @pytest.mark.feature("ui_color")
 def test_theme_is_kept(home):
     """Settings > Display > Theme: Light is stored (settings.theme) and the screen changes; back to Dark after."""

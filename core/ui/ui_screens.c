@@ -1391,25 +1391,33 @@ static void draw_meter(int x, int y, int w, int h, ui_smeter_value_t signal)
 	}
 }
 
-static void meter_label(char *buf, size_t len, int16_t dbm, ui_smeter_value_t signal)
+static void meter_label(char *buf, size_t len, int16_t dbm, ui_smeter_value_t signal, uint8_t mode)
 {
 	sbuf_t b;
 	sb_init(&b, buf, len);
-	smeter_text(&b, signal.dbm, signal.valid);
-	if (dbm != 0) {
-		sb_chr(&b, ' ');
-		sb_i32(&b, dbm);
-		sb_str(&b, " dBm");
+	bool show_s = mode == UI_SMETER_TEXT_S || mode == UI_SMETER_TEXT_BOTH;
+	bool show_dbm = mode == UI_SMETER_TEXT_DBM || mode == UI_SMETER_TEXT_BOTH;
+	if (show_s)
+		smeter_text(&b, signal.dbm, signal.valid);
+	if (show_dbm) {
+		if (dbm != 0) {
+			if (show_s) sb_chr(&b, ' ');
+			sb_i32(&b, dbm);
+			sb_str(&b, " dBm");
+		} else if (!show_s) {
+			sb_str(&b, "--");
+		}
 	}
 }
 
-static void draw_signal(int x, int y, int w, const font_t *f, int16_t dbm, ui_smeter_value_t signal)
+static void draw_signal(int x, int y, int w, const font_t *f, int16_t dbm, ui_smeter_value_t signal, uint8_t mode)
 {
 	char buf[32];
-	meter_label(buf, sizeof buf, dbm, signal);
+	meter_label(buf, sizeof buf, dbm, signal, mode);
 	int tw = gfx_text_width(f, buf);
-	gfx_text(f, x + w - tw, y, buf, ui_col.fg);
-	draw_meter(x, y + f->h / 4, w - tw - f->w, f->h / 2, signal);
+	if (buf[0])
+		gfx_text(f, x + w - tw, y, buf, ui_col.fg);
+	draw_meter(x, y + f->h / 4, w - tw - (buf[0] ? f->w : 0), f->h / 2, signal);
 }
 
 // A hardware option the radio still needs from a person (board_hwopt_pending, hal_hwopt.h): what to do, on the home
@@ -2205,7 +2213,7 @@ static void draw_dmr_call(const radio_view_t *v, const ui_state_t *s)
 	}
 	if (y + L->small->h <= L->hint_y) {
 		int16_t dbm = d->rssi_dbm != 0 ? d->rssi_dbm : v->rssi_dbm;
-		draw_signal(0, y, w, L->small, dbm, meter_call(s, dbm));
+		draw_signal(0, y, w, L->small, dbm, meter_call(s, dbm), s->smeter_text);
 	}
 	ui_draw_hint(d->state == RDMR_RX_OTHER ? TR(CALL_HINT_MON_DMON, "MON: digital monitor") :
 		TR(HINT_PTT_REPLIES, "PTT replies"), false);
@@ -2312,9 +2320,9 @@ static void draw_activity(const radio_view_t *v, const ui_state_t *s)
 		}
 #endif
 		ui_smeter_value_t signal = meter_main(s, v->rssi_dbm);
-		meter_label(buf, sizeof buf, v->rssi_dbm, signal);
-		const font_t *meter_font = gfx_text_width(big, buf) + big->w + 22 <= w ? big : sm;
-		draw_signal(0, y, w, meter_font, v->rssi_dbm, signal);
+		meter_label(buf, sizeof buf, v->rssi_dbm, signal, s->smeter_text);
+		const font_t *meter_font = gfx_text_width(big, buf) + (buf[0] ? big->w : 0) + 22 <= w ? big : sm;
+		draw_signal(0, y, w, meter_font, v->rssi_dbm, signal, s->smeter_text);
 		if (!two)
 			break;
 #if CONFIG_AIR
@@ -3016,9 +3024,9 @@ static void dual_activity(const radio_view_t *v, const ui_state_t *s, int y, int
 			int x = gfx_text(sm, 0, y, buf, ui_col.rx) + sm->w;
 			int room = w - x;
 			ui_smeter_value_t signal = meter_pane(s, i, d->pane[i].rssi_dbm);
-			meter_label(buf, sizeof buf, d->pane[i].rssi_dbm, signal);
-			if (room >= gfx_text_width(sm, buf) + sm->w + 22)
-				draw_signal(x, y, room, sm, d->pane[i].rssi_dbm, signal);
+			meter_label(buf, sizeof buf, d->pane[i].rssi_dbm, signal, s->smeter_text);
+			if (room >= gfx_text_width(sm, buf) + (buf[0] ? sm->w : 0) + 22)
+				draw_signal(x, y, room, sm, d->pane[i].rssi_dbm, signal, s->smeter_text);
 			else if (room >= 11)
 				draw_meter(x, y + sm->h / 4, room, sm->h / 2, signal);
 			y += sm->h;

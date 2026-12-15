@@ -558,6 +558,7 @@ static void storage_section(dl_text_t *t)
 	const settings_t *sv = settings_begin();
 	unsigned auto_lock_s = sv->auto_lock_s, long_press_ms = sv->long_press_ms, repeat_ms = sv->repeat_ms;
 	unsigned mic_gain = sv->mic_gain, theme = settings_theme(sv), ui_flags = sv->ui_flags;
+	unsigned smeter_text = (sv->sound_flags & SETTINGS_SMETER_TEXT_MASK) >> SETTINGS_SMETER_TEXT_SHIFT;
 	int ref_trim = sv->ref_trim_ppb;
 	unsigned updown_home = settings_updown_home(sv), low_batt_pct = sv->low_batt_pct, auto_off_min = sv->auto_off_min;
 	unsigned privacy_type = sv->privacy_type[0], privacy_active = sv->privacy_active;
@@ -571,6 +572,7 @@ static void storage_section(dl_text_t *t)
 		auto_lock_s, long_press_ms, repeat_ms, mic_gain);
 	dl_text(t, "settings.theme=%u\nsettings.ui_flags=%u\nsettings.updown_home=%u\nsettings.low_batt_pct=%u\n",
 		theme, ui_flags, updown_home, low_batt_pct);
+	dl_text(t, "settings.smeter_text=%u\n", smeter_text);
 	dl_text(t, "settings.auto_off_min=%u\nsettings.privacy_type=%u\nsettings.privacy_active=%u\n", auto_off_min,
 		privacy_type, privacy_active);
 	// the stored language, or for an empty one (never picked) the build's default

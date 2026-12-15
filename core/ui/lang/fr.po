@@ -4013,6 +4013,11 @@ msgid "Hint row"
 msgstr "Ligne d'aide"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_SIGNAL_READING"
+msgid "Signal reading"
+msgstr "Lecture du signal"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_SMETER_SMOOTH"
 msgid "Smooth S meter"
 msgstr "Lisser le S-mètre"

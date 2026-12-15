@@ -14,6 +14,7 @@
 #include <stddef.h>
 #include "config.h"
 #include "i18n.h"
+#include "ui_smeter.h"
 #include "radio/radio.h"
 #include "codeplug/zone_edit.h"
 #if CONFIG_SATELLITE_TLE
@@ -468,6 +469,7 @@ typedef enum {
 	UI_SET_BLUETOOTH,	// use the Bluetooth module or ignore it, powered either way (CONFIG_BT_PTT; bt_off inverted)
 	UI_SET_ADAPTIVE_SQUELCH_LEVEL,
 	UI_SET_SMETER_VHF, UI_SET_SMETER_UHF, UI_SET_SMETER_SMOOTH,
+	UI_SET_SMETER_TEXT,
 	UI_SET_COUNT
 } ui_setting_t;
 

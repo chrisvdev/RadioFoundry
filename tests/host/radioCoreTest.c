@@ -5808,6 +5808,25 @@ static void test_ui_settings(void)
 	radio_settings_t rs;
 
 	dmr_start(true);
+	settings_read(&sv);
+	uint8_t old_sound_flags = sv.sound_flags;
+	settings_t *signal_settings = settings_begin();
+	signal_settings->sound_flags = SETTINGS_KNOB_LOCK | (10u << SETTINGS_TONES_OFF_SHIFT);
+	settings_end(hal_millis());
+	CHECK(ui_svc_setting_get(UI_SET_SMETER_TEXT) == UI_SMETER_TEXT_S);
+	for (int mode = 0; mode < UI_SMETER_TEXT_COUNT; mode++) {
+		CHECK(ui_svc_setting_set(UI_SET_SMETER_TEXT, mode));
+		CHECK(ui_svc_setting_get(UI_SET_SMETER_TEXT) == mode);
+		settings_read(&sv);
+		CHECK((sv.sound_flags & ~SETTINGS_SMETER_TEXT_MASK) ==
+		      (SETTINGS_KNOB_LOCK | (10u << SETTINGS_TONES_OFF_SHIFT)));
+	}
+	CHECK(!ui_svc_setting_set(UI_SET_SMETER_TEXT, -1));
+	CHECK(!ui_svc_setting_set(UI_SET_SMETER_TEXT, UI_SMETER_TEXT_COUNT));
+	CHECK(ui_svc_setting_get(UI_SET_SMETER_TEXT) == UI_SMETER_TEXT_NONE);
+	signal_settings = settings_begin();
+	signal_settings->sound_flags = old_sound_flags;
+	settings_end(hal_millis());
 #if CONFIG_SMETER_ADJUST
 	settings_t *meter_settings = settings_begin();
 	meter_settings->smeter_vhf = meter_settings->smeter_uhf = meter_settings->smeter_smooth_off = 0;
