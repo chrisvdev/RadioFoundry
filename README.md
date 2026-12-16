@@ -2,7 +2,7 @@
 <!-- Copyright (c) 2026 The RadioFoundry Authors -->
 <!-- Copyright (c) 2026 ChrisVDev -->
 
-# ChrisVDev Custom
+# ChrisVDev's Custom
 
 **Español** · [English](README.en.md) · [README original de RadioFoundry](README.upstream.md)
 

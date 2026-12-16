@@ -1938,7 +1938,7 @@ static void splash_checks(void)
 				if (gfx_text_width(ui_layout.tiny, based) > gfx_width() - 2)
 					based = tr_en(TRN(BRAND_BODY_BASED_ON, "Based on RadioFoundry"));
 				const char *const labels[] = {
-					"ChrisVDev Custom", based, "TESTBOARD  v123", "CALLSIGN12345678", "OPERATOR12345678",
+					"ChrisVDev's Custom", based, "TESTBOARD  v123", "CALLSIGN12345678", "OPERATOR12345678",
 				};
 				ui_draw_splash("TESTBOARD", "v123", full ? labels[3] : NULL, full ? labels[4] : NULL);
 				int x, y, w, h, word_x = 0, word_y = 0, word_h = 0;

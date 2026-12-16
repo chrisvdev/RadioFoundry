@@ -9,7 +9,7 @@ Switch the radio on with its power switch. On the handhelds this is the volume k
 click. The [Radio reference](23-radios.md) says where the switch is on each radio. The boot screen shows for about a
 second, then the radio opens the Home screen. Keys pressed during the boot screen are ignored.
 
-The boot screen shows the CVD logo, ChrisVDev Custom, its RadioFoundry attribution, and the two boot text lines from the codeplug. Along the bottom it shows the radio
+The boot screen shows the CVD logo, ChrisVDev's Custom, its RadioFoundry attribution, and the two boot text lines from the codeplug. Along the bottom it shows the radio
 model and the firmware version: the release name, such as v26.11 (the year and month it came out), or for a
 build between releases the commit it was built from. The boot text lines are 16 characters each, set in the codeplug, for example your callsign and name.
 
@@ -63,7 +63,7 @@ the codeplug.
 
 ## Checks after installing
 
-1. **Settings > My radio > About** (also under **Advanced**) shows "ChrisVDev Custom", its RadioFoundry attribution,
+1. **Settings > My radio > About** (also under **Advanced**) shows "ChrisVDev's Custom", its RadioFoundry attribution,
    the version you flashed and the radio model. Below them it lists the maintainer and the licenses of the firmware.
 2. On an FM channel, hold **Monitor** to open the squelch. You hear noise. This shows that the
    receiver and the audio path work.

@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 ChrisVDev
 
-name: ChrisVDev Custom firmware
+name: ChrisVDev's Custom firmware
 
 on:
   push:
@@ -136,7 +136,7 @@ jobs:
           test "$(cat dist/RELEASE_COMMIT)" = "$GITHUB_SHA"
           tag="custom-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           {
-          printf 'ChrisVDev Custom, an unofficial fork of RadioFoundry. Built from commit %s.\n\n' "$GITHUB_SHA"
+          printf "ChrisVDev's Custom, an unofficial fork of RadioFoundry. Built from commit %s.\n\n" "$GITHUB_SHA"
           cat dist/RELEASE_NOTES.md
           cat <<'NOTICES'
 
@@ -147,6 +147,6 @@ jobs:
           NOTICES
           } > "$RUNNER_TEMP/notes.md"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --draft --prerelease --title "ChrisVDev Custom ${GITHUB_SHA:0:8}" --notes-file "$RUNNER_TEMP/notes.md" \
+            --draft --prerelease --title "ChrisVDev's Custom ${GITHUB_SHA:0:8}" --notes-file "$RUNNER_TEMP/notes.md" \
             dist/rfoundry-*.bin dist/rfoundry-*.json dist/SHA256SUMS dist/THIRD_PARTY_NOTICES.tar.gz
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false

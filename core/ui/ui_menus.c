@@ -5577,7 +5577,7 @@ static const char *about_text(void)
 	// wider than the display and the release wrapped without its label. A release: its name, then the commit it was
 	// built from; any other build: the commit alone
 	sb_str(&b, TR(ABOUT_BODY_FIRMWARE, "Firmware: "));
-	sb_str(&b, "ChrisVDev Custom\n");
+	sb_str(&b, "ChrisVDev's Custom\n");
 	sb_str(&b, TR(BRAND_BODY_BASED_ON, "Based on RadioFoundry"));
 	sb_chr(&b, '\n');
 	if (RFOUNDRY_RELEASE[0] != '\0') {
