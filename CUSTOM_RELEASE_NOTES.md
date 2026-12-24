@@ -4,7 +4,7 @@
 
 ## Changes
 
-- Integrate RadioFoundry updates through upstream commit `903f65e1`, including receiver, interface and installation
+- Integrate RadioFoundry updates through upstream commit `e9893591`, including receiver, interface and installation
   improvements.
 - Keep the fork's fixed and experimental adaptive squelch, S-meter adjustments and custom branding.
 - Align saved key-function IDs with upstream. Review and reassign any adaptive squelch shortcuts after updating.
