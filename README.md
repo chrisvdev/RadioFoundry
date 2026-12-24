@@ -33,6 +33,9 @@ modo adaptativo controla la recepción y hay espacio. Podés asignar teclas para
 a aprender el ruido. La [guía de FM](docs/user/08-fm.md#experimental-adaptive-squelch) explica los límites, el uso
 del nivel fijo durante el aprendizaje y las funciones de diagnóstico.
 
+Al actualizar desde una versión anterior de este fork, revisá y reasigná las teclas de squelch adaptativo: sus
+identificadores cambiaron para coincidir con RadioFoundry y no se pueden migrar automáticamente sin ambigüedad.
+
 ## Descargar e instalar
 
 1. Abrí las [pre-releases de este fork](https://github.com/chrisvdev/RadioFoundry/releases) y elegí la más reciente.

@@ -112,7 +112,7 @@ typedef struct {
 	uint16_t long_press_ms;		// long press threshold for core/input, 0 = INPUT_LONG_MS
 	uint16_t repeat_ms;		// key repeat period, 0 = INPUT_REPEAT_MS
 	uint8_t gps;			// GPS on: Settings > Location > GPS powers the module (board_gps_enable) and lets APRS use its fix
-	uint8_t pos_format;		// position format shown (UI list index)
+	uint8_t pos_format;		// position format shown (POS_FMT_*, ui/fmt.h)
 	uint16_t pos_send_s;		// send our position every so many seconds, 0 = never (kept only)
 	// DMR emergency (dmr_emergency_settings_t, docs/spec/dmr-emergency.md); em_stored 0 = never set (the defaults)
 	uint32_t em_dst;		// emergency target, 0 = the channel's talk target
@@ -257,9 +257,10 @@ typedef struct {
 	// copy 60 bytes
 	uint8_t sig_dmr[3];
 	uint8_t sig_fm[3];
-	uint8_t bt_off;			// Settings > Connections > Bluetooth off (board_bt_enable; was reserved11[0]: an
+	uint8_t bt_off;			// Settings > Connections > Bluetooth off (bt_apply; was reserved11[0]: an
 					// older record reads 0, on, as before)
-	uint8_t adaptive_sql;		// experimental FM adaptive squelch, 0 off (was reserved11[1])
+	uint8_t bt_flags;		// Bluetooth's levels and options (core/bt/bt.h BT_FLAG_*; was reserved11: an older
+					// record reads the defaults)
 	// DMR AES: the end of the MI positions reserved for our overs (dmrAesSeq_t, dmr-voice.md 5.1; appended: an older
 	// record reads 0, no position yet). A restart starts here, past every position sent
 	uint32_t aes_mi_res;
@@ -268,7 +269,9 @@ typedef struct {
 	uint8_t smeter_uhf;		// 0 default, else correction + 31 (1..61)
 	uint8_t smeter_smooth_off;	// 0 on, 1 off
 	uint8_t signal_layout;		// 1: signal reading uses sound_flags bits 2-3
-	uint8_t reserved_signal[3];
+	uint8_t adaptive_sql;		// experimental FM adaptive squelch, 0 off
+	uint8_t custom_layout;		// 1: adaptive_sql has moved away from bt_flags
+	uint8_t reserved_signal;
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size
@@ -501,8 +504,9 @@ static inline void settings_set_tones_off(settings_t *s, uint8_t off)
 #define SETTINGS_APRS2_TO_IS		0x10u	// our own beacons to APRS-IS through the host helper
 #define SETTINGS_APRS2_DMR_GPS		0x20u	// our position in DMR voice calls (ETSI GPS Info LC, CONFIG_DMR_GPS)
 #define SETTINGS_APRS2_MUTE		0x40u	// the speaker stays off on the APRS frequency (decoding goes on)
+#define SETTINGS_APRS2_YSF_GPS		0x80u	// our position in YSF DN calls (CONFIG_YSF)
 // aprs_misc bit 7: the position service's settings are set (core/position: aprs_lat, aprs_lon, aprs_alt_m,
-// aprs_pos_src, the ambiguity and SETTINGS_APRS2_DMR_GPS). They are also taken when aprs_stored is 1
+// aprs_pos_src, the ambiguity, SETTINGS_APRS2_DMR_GPS and _YSF_GPS). They are also taken when aprs_stored is 1
 #define SETTINGS_APRS_MISC_POSITION	0x80u
 
 typedef enum {

@@ -32,6 +32,9 @@ mode controls reception and there is room. You can assign keys to toggle it and 
 [FM guide](docs/user/08-fm.md#experimental-adaptive-squelch) explains its limits, use of the fixed level while
 learning, and diagnostics.
 
+After upgrading from an earlier version of this fork, review and reassign the adaptive squelch keys. Their IDs changed
+to match RadioFoundry and cannot be migrated automatically without ambiguity.
+
 ## Download and install
 
 1. Open this fork's [pre-releases](https://github.com/chrisvdev/RadioFoundry/releases) and choose the newest one.

@@ -4,13 +4,15 @@
 
 ## Changes
 
-- Rename the firmware to ChrisVDev's Custom on the boot and About screens.
-- Update the fork's documentation and future release names to match.
+- Integrate RadioFoundry updates through upstream commit `903f65e1`, including receiver, interface and installation
+  improvements.
+- Keep the fork's fixed and experimental adaptive squelch, S-meter adjustments and custom branding.
+- Align saved key-function IDs with upstream. Review and reassign any adaptive squelch shortcuts after updating.
 
 ## Testing and limitations
 
-- The color and monochrome host UI flows passed, the gallery was regenerated, and the DM-32 firmware built without
-  warnings.
-- The new image has not been tested on a radio.
+- The host test suite and the target firmware's default and maximal builds passed. Builds with adaptive squelch or
+  S-meter adjustment disabled also passed.
+- This integration has not been tested on a radio.
 - The adaptive squelch remains experimental, and S-meter readings are approximate until calibrated.
 - When changing firmware versions, review the radio settings afterward.
