@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Build firmware (C-SKY)",
+			"type": "process",
+			"command": "${workspaceFolder}/tools/docker/csky-toolchain/run.sh",
+			"args": ["make", "BOARD=${input:board}"],
+			"options": { "cwd": "${workspaceFolder}" },
+			"group": { "kind": "build", "isDefault": true },
+			"problemMatcher": "$gcc"
+		},
+		{
+			"label": "Test firmware on host",
+			"type": "process",
+			"command": "make",
+			"args": ["-C", "tests/host"],
+			"options": { "cwd": "${workspaceFolder}" },
+			"group": "test",
+			"problemMatcher": "$gcc"
+		},
+		{
+			"label": "Test UI on host",
+			"type": "process",
+			"command": "make",
+			"args": ["-C", "tests/host", "run-ui"],
+			"options": { "cwd": "${workspaceFolder}" },
+			"group": "test",
+			"problemMatcher": "$gcc"
+		}
+	],
+	"inputs": [
+		{
+			"id": "board",
+			"type": "promptString",
+			"description": "Board ID for the C-SKY firmware build",
+			"default": "dm32"
+		}
+	]
+}

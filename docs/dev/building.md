@@ -68,6 +68,9 @@ command there.
 
 `<b>` is the board directory under `boards/` (`tools/boards.py list` lists them).
 
+VS Code provides tasks for C-SKY firmware builds, the host suite and the UI tests. The build task uses the C-SKY
+Docker toolchain and prompts for a board ID.
+
 | Command | Does |
 |---|---|
 | `make BOARD=<b>` | Builds `build/<b>/rfoundry_<b>.{elf,bin,map}`, plus `rfoundry_<b>_codec.bin` when `codecs/` holds the radio's stock file and the board has a codec tool (below). There is no default board: `make` alone lists them |
