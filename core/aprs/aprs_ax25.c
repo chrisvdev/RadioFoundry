@@ -994,7 +994,23 @@ void aprs_rx_audio(const int16_t *s, size_t n, uint32_t now_ms)
 			aprs_s.rx_peak = m;
 		}
 	}
+#if CONFIG_APRS_RX_EXPERIMENT
+	aprs_s.demod.boost_inhibited = aprs_s.rx_gain_stats.attenuation != 0 ||
+		aprs_s.rx_gain_stats.state == APRS_RX_GAIN_FAULT;
+#endif
 	afsk_demod(&aprs_s.demod, s, n);
+#if CONFIG_APRS_RX_AGC
+	if (aprs_s.rx_gain_stats.state == APRS_RX_GAIN_ACTIVE) {
+		aprs_rx_gain_feed(&aprs_s.rx_gain, s, n, aprs_s.demod.rate);
+	}
+#endif
+#if CONFIG_APRS_RX_DIAG
+	if (aprs_s.demod.diag.seq != aprs_s.rx_diag.audio.seq) {
+		LOCK();
+		aprs_s.rx_diag.audio = aprs_s.demod.diag;
+		UNLOCK();
+	}
+#endif
 }
 
 // The receive audio: the board's own AFSK receive path, else FM receive audio on the shared PCM stream (boards whose
@@ -1018,6 +1034,72 @@ static bool rx_by_stream(void)
 // try routes the receiver and back
 #define RX_RETRY_MS	1000u
 
+#if CONFIG_APRS_RX_AGC
+static void rx_gain_release(void)
+{
+	if (aprs_s.rx_gain_stats.state != APRS_RX_GAIN_ACTIVE) {
+		return;
+	}
+	bool ok = board.afsk->rx_gain(HAL_AFSK_GAIN_RELEASE);
+	LOCK();
+	if (!ok) {
+		aprs_s.rx_gain_stats.failures++;
+		aprs_s.rx_gain_stats.state = APRS_RX_GAIN_FAULT;
+	} else {
+		aprs_s.rx_gain_stats.state = APRS_RX_GAIN_OFF;
+		aprs_s.rx_gain_stats.attenuation = 0;
+	}
+	UNLOCK();
+}
+
+static void rx_gain_start(bool own)
+{
+	memset(&aprs_s.rx_gain, 0, sizeof(aprs_s.rx_gain));
+#if CONFIG_APRS_RX_EXPERIMENT
+	if (!(aprs_s.rx_experiment & APRS_RX_EXPERIMENT_HARDWARE)) {
+		LOCK();
+		aprs_s.rx_gain_stats.state = APRS_RX_GAIN_OFF;
+		aprs_s.rx_gain_stats.attenuation = 0;
+		UNLOCK();
+		return;
+	}
+#endif
+	const hal_afsk_t *h = board.afsk;
+	bool supported = own && h->rx_read != NULL && h->rx_gain != NULL;
+	bool ok = supported && h->rx_gain(0);
+	bool restored = ok || !supported || h->rx_gain(HAL_AFSK_GAIN_RELEASE);
+	LOCK();
+	aprs_s.rx_gain_stats.attenuation = 0;
+	aprs_s.rx_gain_stats.state = ok ? APRS_RX_GAIN_ACTIVE :
+		restored ? APRS_RX_GAIN_UNAVAILABLE : APRS_RX_GAIN_FAULT;
+	if (supported && !ok) {
+		aprs_s.rx_gain_stats.failures++;
+	}
+	UNLOCK();
+}
+
+static void rx_gain_apply(void)
+{
+	if (aprs_s.rx_gain_stats.state != APRS_RX_GAIN_ACTIVE ||
+	    aprs_s.rx_gain.step == aprs_s.rx_gain_stats.attenuation) {
+		return;
+	}
+	bool ok = board.afsk->rx_gain(aprs_s.rx_gain.step);
+	if (!ok) {
+		rx_gain_release();
+	}
+	LOCK();
+	if (ok) {
+		aprs_s.rx_gain_stats.attenuation = aprs_s.rx_gain.step;
+		aprs_s.rx_gain_stats.changes++;
+	} else {
+		aprs_s.rx_gain_stats.failures++;
+		aprs_s.rx_gain_stats.state = APRS_RX_GAIN_FAULT;
+	}
+	UNLOCK();
+}
+#endif
+
 // Stop the receive path now (radio task). The radio core calls it before it tunes away from the APRS frequency: the
 // path holds the board's FM receive audio (on the HR_C7000 the copy interrupt, which air_take refuses to share), and
 // the service below would only let go of it later in the same poll, after a P25, NXDN or YSF engine's start had failed
@@ -1026,6 +1108,9 @@ void aprs_rx_release(void)
 	if (!aprs_s.rx_running) {
 		return;
 	}
+#if CONFIG_APRS_RX_AGC
+	rx_gain_release();
+#endif
 	if (rx_by_board()) {
 		if (board.afsk->rx_stop != NULL) {
 			board.afsk->rx_stop();
@@ -1051,6 +1136,17 @@ uint32_t aprs_mute_hz(void)
 // The receive path: on while receiving FM with the setting on (radio task, outside the lock)
 void aprs_ax25_rx_service(const aprs_radio_t *r, uint32_t now_ms)
 {
+#if CONFIG_APRS_RX_EXPERIMENT
+	LOCK();
+	uint8_t requested = aprs_s.rx_experiment_requested;
+	UNLOCK();
+	if (requested != aprs_s.rx_experiment) {
+		aprs_rx_release();
+		LOCK();
+		aprs_s.rx_experiment = requested;
+		UNLOCK();
+	}
+#endif
 	const hal_afsk_t *h = board.afsk;
 	bool own = rx_by_board();
 	bool want = aprs_s.cfg.rx_on && r->fm_rx && r->rx_hz != 0 && r->rx_hz == aprs_cfg_freq(&aprs_s.cfg) &&
@@ -1062,6 +1158,9 @@ void aprs_ax25_rx_service(const aprs_radio_t *r, uint32_t now_ms)
 		// decodes frames has no audio rate: the demodulator is set up all the same, and idle
 		bool ok = afsk_demod_init(&aprs_s.demod, own && h->rx_rate_hz != 0 ? h->rx_rate_hz : 8000u, demod_frame,
 					  NULL);
+#if CONFIG_APRS_RX_EXPERIMENT
+		aprs_s.demod.digital_agc = (aprs_s.rx_experiment & APRS_RX_EXPERIMENT_DIGITAL) != 0;
+#endif
 		if (ok && own) {
 			ok = h->rx_start();
 		} else if (ok) {
@@ -1070,6 +1169,20 @@ void aprs_ax25_rx_service(const aprs_radio_t *r, uint32_t now_ms)
 #endif
 		}
 		aprs_s.rx_running = ok;
+#if CONFIG_APRS_RX_AGC
+		if (ok) {
+			rx_gain_start(own);
+		}
+#endif
+#if CONFIG_APRS_RX_DIAG
+		LOCK();
+		memset(&aprs_s.rx_diag.audio, 0, sizeof(aprs_s.rx_diag.audio));
+		if (ok) {
+			aprs_s.rx_diag.epoch++;
+			aprs_s.rx_diag.audio.rate = aprs_s.demod.rate;
+		}
+		UNLOCK();
+#endif
 		aprs_s.rx_retry_wait = !ok;
 		if (!ok) {
 			aprs_s.rx_start_fails++;
@@ -1103,6 +1216,11 @@ void aprs_ax25_rx_service(const aprs_radio_t *r, uint32_t now_ms)
 		}
 	}
 #endif
+#if CONFIG_APRS_RX_AGC
+	if (aprs_s.rx_running) {
+		rx_gain_apply();	// once per poll, after draining PCM; no register writes from the demodulator
+	}
+#endif
 }
 #endif
 
@@ -1116,6 +1234,34 @@ bool aprs_can_receive(void)
 }
 
 #if CONFIG_APRS_RX
+#if CONFIG_APRS_RX_EXPERIMENT
+bool aprs_rx_experiment_set(uint8_t mask)
+{
+	if (mask > APRS_RX_EXPERIMENT_ALL) {
+		return false;
+	}
+	LOCK();
+	aprs_s.rx_experiment_requested = mask;
+	UNLOCK();
+	return true;
+}
+
+uint8_t aprs_rx_experiment_get(void)
+{
+	LOCK();
+	uint8_t mask = aprs_s.rx_experiment;
+	UNLOCK();
+	return mask;
+}
+#endif
+#if CONFIG_APRS_RX_AGC
+void aprs_rx_gain_stats(aprs_rx_gain_stats_t *out)
+{
+	LOCK();
+	*out = aprs_s.rx_gain_stats;
+	UNLOCK();
+}
+#endif
 void aprs_rx_stats(aprs_rx_stats_t *out)
 {
 	out->peak = aprs_s.rx_peak;
@@ -1124,7 +1270,19 @@ void aprs_rx_stats(aprs_rx_stats_t *out)
 	out->fcs_errors = afsk_demod_fcs_errors(&aprs_s.demod);
 	out->aborts = afsk_demod_aborts(&aprs_s.demod);
 	out->start_fails = aprs_s.rx_start_fails;
+#if CONFIG_APRS_RX_EXPERIMENT
+	out->digital_gain_q8 = aprs_s.demod.digital_gain;
+	out->digital_clips = aprs_s.demod.digital_clips;
+#endif
 }
+#if CONFIG_APRS_RX_DIAG
+void aprs_rx_diagnostics(aprs_rx_diag_t *out)
+{
+	LOCK();
+	*out = aprs_s.rx_diag;
+	UNLOCK();
+}
+#endif
 #endif
 
 bool aprs_rx_listening(void)

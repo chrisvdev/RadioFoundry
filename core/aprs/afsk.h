@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include "config.h"
 #include "aprs/hdlc.h"
 
 #define AFSK_BAUD		1200u
@@ -43,6 +44,19 @@ size_t afsk_mod(afsk_mod_t *m, const uint8_t *tones, uint32_t nbits, int16_t amp
 typedef void (*afsk_frame_fn)(const uint8_t *frame, size_t n, void *ctx);
 
 #define AFSK_PATHS		2	// the audio as received, and high passed
+
+#if CONFIG_APRS_RX_DIAG
+typedef struct {
+	uint64_t energy;		// sum of (sample / 4)^2 in the last complete audio-second
+	uint32_t peak, mark, space;
+	uint32_t frames, fcs_errors, aborts;	// cumulative HDLC counters, before deduplication
+} afsk_diag_path_t;
+
+typedef struct {
+	uint32_t seq, rate, samples, rails, dups;
+	afsk_diag_path_t path[AFSK_PATHS];
+} afsk_diag_t;
+#endif
 
 // One decision path: its correlators, clock and HDLC decoder
 typedef struct {
@@ -76,6 +90,14 @@ typedef struct {
 	void *ctx;
 	uint32_t samples, bits;		// counters: bits are the received path's
 	uint32_t frames, dups;		// frames delivered, and copies dropped
+#if CONFIG_APRS_RX_EXPERIMENT
+	bool digital_agc, boost_inhibited;
+	uint16_t digital_gain, digital_peak;
+	uint32_t digital_samples, digital_clips;
+#endif
+#if CONFIG_APRS_RX_DIAG
+	afsk_diag_t diag_work, diag;
+#endif
 } afsk_demod_t;
 
 // False when the rate can't be handled (below 7200 Hz or a correlator over AFSK_WIN_MAX)

@@ -33,6 +33,9 @@ static struct {
 	int protocol_errors;
 	uint16_t regs[256];
 	uint16_t (*css)(void);	// set: what 0x0C reads (the lock bit by set-up and time)
+#if CONFIG_APRS_RX_AGC
+	bool reject_volume;
+#endif
 } chip;
 
 static void fake_cs(bool level)
@@ -44,7 +47,10 @@ static void fake_cs(bool level)
 			} else if (chip.n < 256) {
 				chip.log[chip.n].reg = (uint8_t)(chip.shift >> 16);
 				chip.log[chip.n].val = (uint16_t)chip.shift;
-				chip.regs[(chip.shift >> 16) & 0xFF] = (uint16_t)chip.shift;
+#if CONFIG_APRS_RX_AGC
+				if (!chip.reject_volume || (chip.shift >> 16) != FD6818_REG_VOLUME)
+#endif
+					chip.regs[(chip.shift >> 16) & 0xFF] = (uint16_t)chip.shift;
 				chip.n++;
 			}
 		}
@@ -1181,9 +1187,54 @@ static void test_squelch_cal(void)
 #endif
 }
 
+#if CONFIG_APRS_RX_AGC
+static void test_rx_level_protection(void)
+{
+	reset_chip();
+	fd6818_t dev;
+	fd6818_attach(&dev, bus());
+	chip.regs[FD6818_REG_VOLUME] = 0xBBBF;
+	CHECK(fd6818_rx_level(&dev, 0));
+	CHECK(fd6818_rx_level(&dev, 1) && chip.regs[FD6818_REG_VOLUME] == 0xBBBE);
+	CHECK(fd6818_rx_level(&dev, 2) && chip.regs[FD6818_REG_VOLUME] == 0xBBBC);
+	CHECK(!fd6818_rx_level(&dev, 3) && chip.regs[FD6818_REG_VOLUME] == 0xBBBC);
+	CHECK(fd6818_rx_level(&dev, FD6818_RX_LEVEL_RELEASE) && chip.regs[FD6818_REG_VOLUME] == 0xBBBF);
+	CHECK(!fd6818_rx_level(&dev, 2));	// no implicit acquisition at an attenuated level
+	chip.regs[FD6818_REG_VOLUME] = 0xB386;
+	CHECK(!fd6818_rx_level(&dev, 0) && chip.regs[FD6818_REG_VOLUME] == 0xB386);
+	chip.regs[FD6818_REG_VOLUME] = 0xBBBF;
+	dev.variant = &fd6818_variant_b;
+	CHECK(!fd6818_rx_level(&dev, 0));
+	dev.variant = &fd6818_variant_default;
+	CHECK(fd6818_rx_level(&dev, 0));
+	chip.reject_volume = true;
+	CHECK(!fd6818_rx_level(&dev, 2));
+	CHECK(fd6818_rx_level(&dev, FD6818_RX_LEVEL_RELEASE));
+	chip.reject_volume = false;
+	CHECK(fd6818_rx_level(&dev, 0) && fd6818_rx_level(&dev, 2));
+	chip.reject_volume = true;
+	CHECK(!fd6818_rx_level(&dev, FD6818_RX_LEVEL_RELEASE));
+	chip.reject_volume = false;
+	chip.regs[FD6818_REG_VOLUME] = 0xBBBF;
+	CHECK(fd6818_rx_level(&dev, 0) && fd6818_rx_level(&dev, 2));
+	fd6818_set_mode(&dev, FD6818_MODE_DMR);
+	uint16_t dmr_word = chip.regs[FD6818_REG_VOLUME];
+	CHECK(fd6818_rx_level(&dev, FD6818_RX_LEVEL_RELEASE) && chip.regs[FD6818_REG_VOLUME] == dmr_word);
+	fd6818_set_mode(&dev, FD6818_MODE_FM);
+	CHECK(fd6818_rx_level(&dev, 0) && fd6818_rx_level(&dev, 2));
+	chip.regs[FD6818_REG_VOLUME] = 0xABBC;
+	CHECK(!fd6818_rx_level(&dev, 1));
+	CHECK(!fd6818_rx_level(&dev, FD6818_RX_LEVEL_RELEASE) && chip.regs[FD6818_REG_VOLUME] == 0xABBC);
+	CHECK(chip.protocol_errors == 0);
+}
+#endif
+
 int main(void)
 {
 	test_rx_gain();
+#if CONFIG_APRS_RX_AGC
+	test_rx_level_protection();
+#endif
 	test_squelch_cal();
 	test_fm_tx();
 	test_setup_b();

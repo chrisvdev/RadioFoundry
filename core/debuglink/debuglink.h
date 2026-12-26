@@ -76,7 +76,8 @@ void debuglink_start(void);
 	X(P25_P2, 49, "p25_p2")	/* the P25 Phase 2 slot receiver's counters (in DL_VIEW_P25_TRUNK until view version 9) */ \
 	X(RADIO_SET, 50, "radio_set")	/* the radio settings (in DL_VIEW_FEATURES until view version 9) */ \
 	X(NET_TCP, 51, "net_tcp")	/* the TCP and network link counters (in DL_VIEW_NET until view version 9) */ \
-	X(BOARD_MORE, 52, "board_more")	/* the board's own keys past the first DL_BOARD_LINES (in DL_VIEW_BOARD until view version 9) */
+	X(BOARD_MORE, 52, "board_more")	/* the board's own keys past the first DL_BOARD_LINES (in DL_VIEW_BOARD until view version 9) */ \
+	X(APRS_EXPERIMENT, 53, "aprs_experiment")
 
 typedef enum {
 #define DL_VIEW_ID(id, n, name)	DL_VIEW_##id = (n),

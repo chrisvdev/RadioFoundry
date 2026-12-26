@@ -223,11 +223,22 @@ bool hrc_afsk_inject(audio_tap_pull_t p)
 }
 #endif
 
+#if CONFIG_APRS_RX_AGC
+static bool rx_gain(uint8_t attenuation)
+{
+	return hooks != NULL && hooks->rx_gain != NULL && hooks->rx_gain(attenuation);
+}
+#define RX_GAIN_HOOK .rx_gain = rx_gain,
+#else
+#define RX_GAIN_HOOK
+#endif
+
 const hal_afsk_t hrc_afsk = {
 	.tx_start = tx_start,
 	.tx_busy = tx_busy,
 	.tx_stop = tx_stop,
 	HRC_FM_RX_AFSK,
+	RX_GAIN_HOOK
 };
 
 const hal_afsk_t hrc_afsk_ungated = {
@@ -235,6 +246,7 @@ const hal_afsk_t hrc_afsk_ungated = {
 	.tx_busy = tx_busy,
 	.tx_stop = tx_stop,
 	HRC_FM_RX_AFSK,
+	RX_GAIN_HOOK
 	.rx_ungated = true,
 };
 #endif

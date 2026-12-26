@@ -2,6 +2,15 @@
 
 # APRS
 
+An experimental image built with `CONFIG_APRS_RX_EXPERIMENT` starts with receive overload protection,
+limited digital amplification enabled. These affect only APRS reception and are
+not a proven sensitivity improvement. There is no menu control in this experiment.
+With the programming cable connected, the debug link command `aprs experiment 0` disables both;
+`aprs experiment 1` keeps only overload protection, `aprs experiment 2` enables only digital gain,
+and `aprs experiment 3` enables both. The original receive filters remain unchanged.
+A change restarts APRS reception; a reboot enables both again.
+Keep the cable out and the volume knob fixed during field comparisons.
+
 APRS (Automatic Packet Reporting System) shares your position with other amateur stations and maps such as aprs.fi.
 The radio sends APRS two ways:
 
@@ -51,6 +60,14 @@ The symbol, comment and the DMR destination are set with the debug tool for now
 
 With dual watch on, positions over DMR go out on the selected channel. A position that comes due while the radio
 listens on the other channel waits up to 30 seconds for the radio to return.
+
+## Experimental receive protection
+
+Custom builds can include experimental APRS receive overload protection. It temporarily reduces the receive
+audio level near the digital limit, then slowly restores the original level. It is off by default and has no menu
+setting. On a supported audio path, it can also change the level you hear while APRS listens.
+It does not improve RF sensitivity or repair a signal already distorted before the audio reaches the decoder.
+See the [APRS specification](../spec/aprs.md#532-experimental-receive-overload-protection) for its limits.
 
 ## Station details
 

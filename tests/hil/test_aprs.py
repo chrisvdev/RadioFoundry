@@ -717,6 +717,49 @@ def test_aprs_rx_on_air(radio, sdr_bench, pytestconfig):
     _rx_on_air(radio, sdr_bench, pytestconfig)
 
 
+@pytest.mark.feature("aprs_rx_diag")
+def test_aprs_rx_diagnostics_passive(radio):
+    """Read complete windows from an already-running receiver; no tuning, settings writes or RF."""
+    _need_aprs(radio)
+    v = _aprs(radio)
+    if v.get("aprs.rx_diag_built") != "1":
+        skip("not_built", "built without CONFIG_APRS_RX_DIAG")
+    if v.get("aprs.rx_listening") != "1":
+        skip("state", "APRS receive must already be running")
+    v = radio.wait_for(lambda x: int(x["aprs.rx_samples"]) > 0, timeout=4,
+                       sections=("aprs_rx",), what="a complete APRS audio window")
+    epoch, window = v["aprs.rx_epoch"], v["aprs.rx_window"]
+    assert int(v["aprs.rx_samples"]) == int(v["aprs.rx_rate"])
+    assert 0 <= int(v["aprs.rx_rails"]) <= int(v["aprs.rx_samples"])
+    for p in range(2):
+        peak = int(v[f"aprs.rx{p}_peak"])
+        energy = int(v[f"aprs.rx{p}_energy"], 16)
+        assert 0 <= peak <= (32768 if p == 0 else 65538)
+        assert 0 <= energy <= int(v["aprs.rx_samples"]) * (peak // 4) ** 2
+    v = radio.wait_for(lambda x: x["aprs.rx_window"] != window, timeout=4,
+                       sections=("aprs_rx",), what="the next APRS audio window")
+    assert v["aprs.rx_epoch"] == epoch, "capture restarted during passive observation"
+
+
+@pytest.mark.feature("aprs_rx_agc")
+def test_aprs_rx_agc_passive(radio):
+    """Check an already-running experimental controller without tuning, writes or RF."""
+    _need_aprs(radio)
+    v = _aprs(radio)
+    if v.get("aprs.rx_agc_built") != "1":
+        skip("not_built", "built without CONFIG_APRS_RX_AGC")
+    if v.get("aprs.rx_listening") != "1":
+        skip("state", "APRS receive must already be running")
+    if v.get("aprs.rx_agc_state") == "unavailable":
+        skip("no_hw", "receive path has no supported gain control")
+    for _ in range(3):
+        v = _aprs(radio)
+        assert v["aprs.rx_agc_state"] == "active", v
+        assert 0 <= int(v["aprs.rx_agc_attenuation"]) <= 2
+        assert int(v["aprs.rx_agc_failures"]) == 0, v
+        time.sleep(0.2)
+
+
 @pytest.mark.feature("aprs_mute")
 @pytest.mark.rf
 @pytest.mark.bench_service

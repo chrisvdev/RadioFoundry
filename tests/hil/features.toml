@@ -376,6 +376,16 @@ spec = "docs/spec/aprs.md"
 requires = "APRS_RX"
 spec = "docs/spec/aprs.md"
 
+[feature.aprs_rx_diag]
+switch = "APRS_RX_DIAG"
+hardware = "FM receive audio sampled by the processor (the AFSK input path)"
+spec = "docs/spec/aprs.md"
+
+[feature.aprs_rx_agc]
+switch = "APRS_RX_AGC"
+hardware = "FM PCM receive with a characterized AF attenuation hook"
+spec = "docs/spec/aprs.md"
+
 [feature.aprs_igate]
 switch = "APRS_IGATE"
 spec = "docs/spec/aprs.md"

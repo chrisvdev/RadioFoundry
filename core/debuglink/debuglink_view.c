@@ -949,6 +949,9 @@ void debuglink_view_section(uint8_t section, const radio_view_t *v, dl_text_t *t
 	case DL_VIEW_APRS_RX:
 		debuglink_view_aprs(2, t);
 		break;
+	case DL_VIEW_APRS_EXPERIMENT:
+		debuglink_view_aprs(3, t);
+		break;
 	case DL_VIEW_FOTA:
 		debuglink_view_fota(t);
 		break;

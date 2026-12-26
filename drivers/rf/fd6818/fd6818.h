@@ -106,6 +106,11 @@ typedef struct {
 	uint16_t state;		// last 0x30 value
 	uint16_t r24;		// 0x24 as it was before FM transmit cleared it, written back at the next RX state
 	bool r24_held;		// 0x24 is cleared and r24 holds the receive word
+#if CONFIG_APRS_RX_AGC
+	uint16_t rx_level_saved;
+	uint8_t rx_level_step;
+	bool rx_level_owned;
+#endif
 #if CONFIG_AIR
 	uint8_t air;		// fd6818_air_t in force
 	uint16_t air_saved[FD6818_AIR_WORDS];	// the variant's air words' registers before it
@@ -136,6 +141,12 @@ typedef struct {
 #define FD6818_REG_BANDWIDTH	0x43
 #define FD6818_REG_AF		0x47	// AF output: 0x6042 = muted in FM, FD6818_AF_FM / FD6818_AF_AM below
 #define FD6818_REG_VOLUME	0x48
+#if CONFIG_APRS_RX_AGC
+#define FD6818_RX_LEVEL_RELEASE	255u
+// Profile A's characterized AF levels only: 0 original (15), 1 = 14, 2 = 12; RELEASE restores ownership.
+// The caller must keep this in FM and release before any mode, volume or route owner changes.
+bool fd6818_rx_level(fd6818_t *dev, uint8_t attenuation);
+#endif
 #define FD6818_REG_AM_4A	0x4A	// FD6818_AM_4A in AM, else the variant's init word (if any); meaning not known
 #define FD6818_REG_AFC		0x73
 #define FD6818_AFC_OFF		0x0010u	// 0x73 bit 4: the AFC off

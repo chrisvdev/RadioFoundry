@@ -54,6 +54,31 @@ static void view_rx(dl_text_t *t)
 		board.afsk->rx_stats(&src_blocks, &src_lost);
 	}
 	dl_text(t, "aprs.rx_src_blocks=%u\naprs.rx_src_lost=%u\n", (unsigned)src_blocks, (unsigned)src_lost);
+	dl_text(t, "aprs.rx_diag_built=%u\n", CONFIG_APRS_RX_DIAG);
+	dl_text(t, "aprs.rx_agc_built=%u\n", CONFIG_APRS_RX_AGC);
+#if CONFIG_APRS_RX_AGC
+	aprs_rx_gain_stats_t gain;
+	aprs_rx_gain_stats(&gain);
+	static const char *const gain_states[] = { "off", "active", "unavailable", "fault" };
+	dl_text(t, "aprs.rx_agc_state=%s\naprs.rx_agc_attenuation=%u\naprs.rx_agc_changes=%u\n"
+		"aprs.rx_agc_failures=%u\n", word(gain.state, gain_states, 4), gain.attenuation,
+		(unsigned)gain.changes, (unsigned)gain.failures);
+#endif
+#if CONFIG_APRS_RX_DIAG
+	aprs_rx_diag_t diag;
+	aprs_rx_diagnostics(&diag);
+	dl_text(t, "aprs.rx_epoch=%u\naprs.rx_window=%u\naprs.rx_rate=%u\naprs.rx_samples=%u\n"
+		"aprs.rx_rails=%u\naprs.rx_dups=%u\n", (unsigned)diag.epoch, (unsigned)diag.audio.seq,
+		(unsigned)diag.audio.rate, (unsigned)diag.audio.samples, (unsigned)diag.audio.rails,
+		(unsigned)diag.audio.dups);
+	for (unsigned p = 0; p < AFSK_PATHS; p++) {
+		const afsk_diag_path_t *d = &diag.audio.path[p];
+		dl_text(t, "aprs.rx%u_peak=%u\naprs.rx%u_energy=0x%08x%08x\naprs.rx%u_mark=%u\naprs.rx%u_space=%u\n"
+			"aprs.rx%u_frames=%u\naprs.rx%u_fcs=%u\naprs.rx%u_aborts=%u\n", p, (unsigned)d->peak,
+			p, (unsigned)(d->energy >> 32), (unsigned)d->energy, p, (unsigned)d->mark, p, (unsigned)d->space,
+			p, (unsigned)d->frames, p, (unsigned)d->fcs_errors, p, (unsigned)d->aborts);
+	}
+#endif
 	aprs_msg_t m;	// the newest message received (the inbox is small: its count stops at full)
 	if (aprs_msg_peek(0, &m)) {
 		dl_text_kv_str(t, "aprs.msg_from", m.from);
@@ -71,6 +96,16 @@ void debuglink_view_aprs(uint8_t part, dl_text_t *t)
 	static const char *const whys[] = { "none", "interval", "smart", "turn", "distance", "ptt", "manual", "boot" };
 	aprs_view_t v;
 
+	if (part == 3) {
+		dl_text(t, "aprs.rx_experiment_built=%u\n", CONFIG_APRS_RX_EXPERIMENT);
+#if CONFIG_APRS_RX_EXPERIMENT
+		aprs_rx_stats_t rs;
+		aprs_rx_stats(&rs);
+		dl_text(t, "aprs.rx_experiment_mask=%u\naprs.rx_digital_gain_q8=%u\naprs.rx_digital_clips=%u\n",
+			aprs_rx_experiment_get(), rs.digital_gain_q8, (unsigned)rs.digital_clips);
+#endif
+		return;
+	}
 	if (part == 1) {
 		view_settings(t);
 		return;
@@ -201,6 +236,17 @@ size_t debuglink_cmd_aprs(const uint8_t *req, uint16_t len, uint8_t *out, size_t
 	const uint8_t *a = req + 1;
 	uint16_t n = (uint16_t)(len - 1u);
 	switch (req[0]) {
+	case DL_APRS_OP_RX_EXPERIMENT:
+#if CONFIG_APRS_RX_EXPERIMENT
+		if (n != 1 || a[0] > APRS_RX_EXPERIMENT_ALL) {
+			st = DL_ST_BAD_ARG;
+		} else {
+			st = aprs_rx_experiment_set(a[0]) ? DL_ST_OK : DL_ST_BAD_ARG;
+		}
+#else
+		st = DL_ST_UNAVAILABLE;
+#endif
+		break;
 	case DL_APRS_OP_SEND_NOW:
 		st = aprs_send_now() ? DL_ST_OK : DL_ST_REFUSED;
 		break;

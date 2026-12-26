@@ -15,6 +15,7 @@
 #include "aprs/aprs_igate.h"	// the digipeater modes are a setting
 #if CONFIG_APRS_AFSK
 #include "aprs/afsk.h"
+#include "aprs/rx_gain.h"
 
 #define QUEUE_LEN	2		// frames waiting for the air
 #define QUEUE_HDR	4u		// each frame in the pool: length (16 bits), kind, tries, then the frame
@@ -88,10 +89,20 @@ typedef struct {
 	uint8_t nmsg;
 	aprs_dedup_t dedup_gate, dedup_digi, dedup_is;
 	afsk_demod_t demod;
+#if CONFIG_APRS_RX_DIAG
+	aprs_rx_diag_t rx_diag;	// published audio window, copied under the engine lock
+#endif
 	bool rx_running;
 	uint16_t rx_peak;
 	uint32_t rx_start_fails, rx_retry_ms;	// starts the board refused; the next try (RX_RETRY_MS later)
 	bool rx_retry_wait;			// the last start was refused: wait for rx_retry_ms
+#if CONFIG_APRS_RX_EXPERIMENT
+	uint8_t rx_experiment, rx_experiment_requested;
+#endif
+#if CONFIG_APRS_RX_AGC
+	aprs_rx_gain_t rx_gain;
+	aprs_rx_gain_stats_t rx_gain_stats;
+#endif
 #endif
 #endif
 } aprs_state_t;

@@ -206,6 +206,9 @@ static bool beacon(uint8_t why, const position_fix_t *f)
 void aprs_init(uint32_t now_ms)
 {
 	memset(&aprs_s, 0, sizeof(aprs_s));
+#if CONFIG_APRS_RX_EXPERIMENT
+	aprs_s.rx_experiment = aprs_s.rx_experiment_requested = APRS_RX_EXPERIMENT_ALL;
+#endif
 	aprs_s.now = now_ms;
 	aprs_ax25_init(now_ms);
 	reload_cfg();

@@ -35,6 +35,9 @@ typedef struct {
 	// plays at for 1.5 kHz peak deviation, measured on the radio (the tones' levels don't predict 1 kHz). 0: no FM
 	// transmit for host audio
 	int16_t tap_level;
+#if CONFIG_APRS_RX_AGC
+	bool (*rx_gain)(uint8_t attenuation);
+#endif
 } hrc_afsk_board_t;
 
 #if CONFIG_APRS_AFSK

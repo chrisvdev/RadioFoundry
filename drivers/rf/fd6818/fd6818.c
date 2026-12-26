@@ -196,6 +196,10 @@ void fd6818_attach_variant(fd6818_t *dev, rfbus_t *bus, const fd6818_variant_t *
 	dev->state = 0;
 	dev->r24 = 0;
 	dev->r24_held = false;
+#if CONFIG_APRS_RX_AGC
+	dev->rx_level_owned = false;
+	dev->rx_level_step = 0;
+#endif
 #if CONFIG_AIR
 	dev->air = FD6818_AIR_OFF;
 #endif
@@ -222,6 +226,54 @@ uint16_t fd6818_read(fd6818_t *dev, uint8_t reg)
 {
 	return rfbus_read(dev->bus, reg);
 }
+
+#if CONFIG_APRS_RX_AGC
+bool fd6818_rx_level(fd6818_t *dev, uint8_t attenuation)
+{
+	static const uint8_t levels[] = { 15, 14, 12 };
+	if (dev->bus == NULL) {
+		return false;
+	}
+	if (attenuation == FD6818_RX_LEVEL_RELEASE) {
+		if (!dev->rx_level_owned) {
+			return true;
+		}
+		if ((fd6818_read(dev, FD6818_REG_VOLUME) & ~0xFu) != (dev->rx_level_saved & ~0xFu)) {
+			dev->rx_level_owned = false;
+			return false;	// another owner changed the AF word; do not erase its fields
+		}
+		fd6818_write(dev, FD6818_REG_VOLUME, dev->rx_level_saved);
+		bool ok = fd6818_read(dev, FD6818_REG_VOLUME) == dev->rx_level_saved;
+		dev->rx_level_owned = false;
+		return ok;
+	}
+	if (attenuation >= sizeof(levels) || dev->variant != &fd6818_variant_default || fd6818_am_on(dev)) {
+		return false;
+	}
+	uint16_t word = fd6818_read(dev, FD6818_REG_VOLUME);
+	if (!dev->rx_level_owned) {
+		if (attenuation != 0 || word != 0xBBBFu) {
+			return false;
+		}
+		dev->rx_level_saved = word;
+		dev->rx_level_step = 0;
+		dev->rx_level_owned = true;
+	}
+	uint16_t expected = (uint16_t)((dev->rx_level_saved & ~0xFu) | levels[dev->rx_level_step]);
+	if (word != expected) {
+		return false;
+	}
+	uint16_t next = (uint16_t)((dev->rx_level_saved & ~0xFu) | levels[attenuation]);
+	if (next != word) {
+		fd6818_write(dev, FD6818_REG_VOLUME, next);
+		if (fd6818_read(dev, FD6818_REG_VOLUME) != next) {
+			return false;
+		}
+	}
+	dev->rx_level_step = attenuation;
+	return true;
+}
+#endif
 
 // A frame is atomic (rfbus.h), so the radio task's frames and this one don't mix
 bool fd6818_chip_reg(fd6818_t *dev, uint8_t chip, uint8_t page, uint8_t reg, uint32_t *val, bool write)
@@ -271,6 +323,9 @@ void fd6818_set_mode(fd6818_t *dev, fd6818_mode_t mode)
 		write_table(dev, v->fm, v->fm_n);
 	}
 	rx_gain_apply(dev);
+#if CONFIG_APRS_RX_AGC
+	dev->rx_level_owned = false;	// the mode table owns 0x48 now; never restore an old FM word over DMR
+#endif
 }
 
 void fd6818_set_freq(fd6818_t *dev, uint32_t hz)

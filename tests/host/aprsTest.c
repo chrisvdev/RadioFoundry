@@ -16,6 +16,7 @@
 #include "aprs/ax25.h"
 #include "aprs/hdlc.h"
 #include "aprs/afsk.h"
+#include "aprs/rx_gain.h"
 #include "aprs/kiss.h"
 #include "aprs/aprs_fmt.h"
 #include "position/nmea.h"
@@ -177,11 +178,14 @@ static float gauss(void)
 static int frames_found;
 static size_t want_len;
 static const uint8_t *want_frame;
+static unsigned unexpected_frames;
 static void on_frame(const uint8_t *f, size_t n, void *ctx)
 {
 	(void)ctx;
 	if (n == want_len && memcmp(f, want_frame, n) == 0) {
 		frames_found++;
+	} else {
+		unexpected_frames++;
 	}
 }
 
@@ -196,6 +200,14 @@ static bool loud_lead;
 // Audio below the tones on the channel (afsk_run_emph): a 350 Hz tone this many dB under the AFSK tones, 0 = none.
 // A radio receiving a flat transmitter heard 320-400 Hz there 1-10 dB under the tones (BENCH)
 static float lf_db;
+static float pcm_scale = 1.0f;
+static bool scale_noise = true, noise_only;
+static unsigned pcm_gain = 1, input_clips, digital_clips;
+#if CONFIG_APRS_RX_EXPERIMENT
+static unsigned field_mask;
+#endif
+static const char *test_packet =
+	"Q1ABC-9>APZRDF,WIDE1-1,WIDE2-1:=4903.50N/07201.75W>RadioFoundry APRS test 0123456789";
 
 // Modulate count copies of a frame at mod_rate, filter / add noise, demodulate at demod_rate (the rates differing is
 // a clock error). Returns the frames decoded
@@ -204,8 +216,7 @@ static int afsk_run_emph(uint32_t mod_rate, uint32_t demod_rate, float snr_db, f
 	static uint8_t frame[AX25_FRAME_MAX], tones[1024];
 	static int16_t pcm[400000];
 	// The noise limits below were set with this frame's bits: change a byte and the counts move by a frame or two
-	size_t n = make_frame("Q1ABC-9>APZRDF,WIDE1-1,WIDE2-1:=4903.50N/07201.75W>RadioFoundry APRS test 0123456789",
-			      frame, sizeof(frame));
+	size_t n = make_frame(test_packet, frame, sizeof(frame));
 	hdlc_enc_t e;
 	hdlc_enc_init(&e, tones, sizeof(tones));
 	hdlc_enc_flags(&e, 30);
@@ -215,6 +226,9 @@ static int afsk_run_emph(uint32_t mod_rate, uint32_t demod_rate, float snr_db, f
 	if (!afsk_demod_init(&d, demod_rate, on_frame, NULL)) {
 		return -1;
 	}
+#if CONFIG_APRS_RX_EXPERIMENT
+	d.digital_agc = (field_mask & 2u) != 0;
+#endif
 	if (loud_lead) {
 		static int16_t sq[4000];
 		for (size_t i = 0; i < sizeof(sq) / sizeof(sq[0]); i++) {
@@ -223,6 +237,7 @@ static int afsk_run_emph(uint32_t mod_rate, uint32_t demod_rate, float snr_db, f
 		afsk_demod(&d, sq, sizeof(sq) / sizeof(sq[0]));
 	}
 	frames_found = 0;
+	unexpected_frames = input_clips = digital_clips = 0;
 	want_frame = frame;
 	want_len = n;
 	float sigma = powf(10.0f, -snr_db / 20.0f) * 0.5f * 0.7071f;	// tone RMS 0.35 at amplitude 0.5
@@ -255,18 +270,157 @@ static int afsk_run_emph(uint32_t mod_rate, uint32_t demod_rate, float snr_db, f
 			if (lf_db != 0.0f) {
 				x += 0.5f * powf(10.0f, -lf_db / 20.0f) * sinf(2.0f * 3.14159265f * 350.0f * (float)i / (float)mod_rate);
 			}
-			x += sigma * gauss();
+			if (noise_only) {
+				x = 0.0f;
+			}
+			float noise = sigma * gauss();
+			x = scale_noise ? (x + noise) * pcm_scale : x * pcm_scale + noise;
 			float v = x * 32768.0f;
-			out[o++] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+			if (v > 32767 || v < -32768) {
+				input_clips++;
+			}
+			int32_t quantized = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+			int32_t boosted = quantized * (int32_t)pcm_gain;
+			if (boosted > 32767 || boosted < -32768) {
+				digital_clips++;
+			}
+			out[o++] = (int16_t)(boosted > 32767 ? 32767 : boosted < -32768 ? -32768 : boosted);
 		}
 		afsk_demod(&d, out, o);
 	}
+#if CONFIG_APRS_RX_DIAG
+	int16_t silence = 0;
+	while (d.diag_work.samples != 0) {
+		afsk_demod(&d, &silence, 1);
+	}
+	CHECK(d.diag.path[0].frames + d.diag.path[1].frames == d.frames + d.dups,
+	      "published HDLC counters include duplicates");
+	CHECK(d.diag.dups == d.dups, "published duplicate count");
+#endif
 	return frames_found;
 }
 
 static int afsk_run(uint32_t mod_rate, uint32_t demod_rate, float snr_db, float tilt, int count)
 {
 	return afsk_run_emph(mod_rate, demod_rate, snr_db, tilt, EMPH_NONE, count);
+}
+
+#if CONFIG_APRS_RX_EXPERIMENT
+static void test_rx_experiment(void)
+{
+	afsk_demod_t d;
+	CHECK(afsk_demod_init(&d, 8000, on_frame, NULL), "experimental demod init");
+	d.digital_agc = true;
+	int16_t block[800];
+	for (unsigned i = 0; i < 800; i++) {
+		block[i] = i & 1u ? -512 : 512;
+	}
+	for (unsigned i = 0; i < 20; i++) {
+		afsk_demod(&d, block, 800);
+	}
+	CHECK(d.digital_gain == 1024 && d.digital_clips == 0, "digital gain bounded at four");
+	d.boost_inhibited = true;
+	afsk_demod(&d, block, 800);
+	CHECK(d.digital_gain == 256, "digital gain never compensates physical attenuation");
+	d.boost_inhibited = false;
+	memset(block, 0, sizeof(block));
+	afsk_demod(&d, block, 800);
+	CHECK(d.digital_gain == 256, "silence does not amplify");
+	d.digital_gain = 1024;
+	block[0] = INT16_MIN;
+	afsk_demod(&d, block, 800);
+	CHECK(d.digital_gain == 256 && d.digital_clips == 0, "sudden full-scale sample avoids digital clipping");
+	for (unsigned mask = 0; mask < 2; mask++) {
+		uint8_t frame[AX25_FRAME_MAX], tones[1024];
+		static int16_t audio[24000];
+		size_t n = make_frame(test_packet, frame, sizeof(frame));
+		hdlc_enc_t e;
+		hdlc_enc_init(&e, tones, sizeof(tones));
+		CHECK(hdlc_enc_flags(&e, 30) && hdlc_enc_frame(&e, frame, n) && hdlc_enc_flags(&e, 3),
+		      "experimental packet");
+		CHECK(afsk_demod_init(&d, 8000, on_frame, NULL), "experimental reset");
+		d.digital_agc = (mask & 1u) != 0;
+		afsk_mod_t mod;
+		afsk_mod_init(&mod, 8000);
+		size_t count = afsk_mod(&mod, tones, e.nbits, 512, audio, sizeof(audio) / sizeof(audio[0]));
+		frames_found = unexpected_frames = 0;
+		want_frame = frame;
+		want_len = n;
+		afsk_demod(&d, audio, count);
+		CHECK(frames_found == 1 && unexpected_frames == 0 && d.digital_clips == 0,
+		      "low amplitude payload with digital gain %u", mask);
+	}
+}
+#endif
+
+static void test_afsk_amplitude(void)
+{
+	pcm_scale = 0.0f;
+	CHECK(afsk_run(8000, 8000, 40.0f, 0.0f, 10) == 0 && unexpected_frames == 0,
+	      "zero amplitude delivers no packets");
+	pcm_scale = 1.0f / 16.0f;
+	CHECK(afsk_run(8000, 8000, 40.0f, 0.0f, 10) == 10, "clean low-amplitude packets");
+	pcm_gain = 4;
+	CHECK(afsk_run(8000, 8000, 40.0f, 0.0f, 10) == 10 && digital_clips == 0,
+	      "post-quantization gain preserves clean low-amplitude packets");
+	pcm_scale = 1.0f;
+	pcm_gain = 1;
+}
+
+static int weak_sweep(unsigned gain, bool verify)
+{
+	static const struct {
+		int amplitude, snr, emph;
+		bool fixed_noise, only_noise;
+		float lf;
+	} cases[] = {
+		{ 64, 8, EMPH_NONE, false, false, 0 },
+		{ 64, 12, EMPH_NONE, false, false, 0 },
+		{ 256, 8, EMPH_NONE, false, false, 0 },
+		{ 256, 12, EMPH_NONE, false, false, 0 },
+		{ 1024, 8, EMPH_NONE, false, false, 0 },
+		{ 1024, 12, EMPH_NONE, false, false, 0 },
+		{ 256, 12, EMPH_DE, false, false, 0 },
+		{ 256, 12, EMPH_PRE, false, false, 0 },
+		{ 4096, 20, EMPH_NONE, true, false, 0 },
+		{ 16384, 20, EMPH_NONE, false, false, 0 },
+		{ 16384, 20, EMPH_DE, false, false, 0 },
+		{ 16384, 20, EMPH_PRE, false, false, 0 },
+		{ 16384, 20, EMPH_NONE, false, false, 3 },
+		{ 4, 20, EMPH_NONE, false, false, 0 },
+		{ 16, 20, EMPH_NONE, false, false, 0 },
+		{ 0, 20, EMPH_NONE, false, false, 0 },
+		{ 16384, 20, EMPH_NONE, false, true, 0 },
+	};
+	static const char *const packets[] = {
+		"Q1ABC-9>APZRDF,WIDE1-1,WIDE2-1:=4903.50N/07201.75W>RadioFoundry APRS test 0123456789",
+		"Q2TST-1>APZRDF:!4000.00N/07500.00W>Short test",
+		"Q3TST-2>APZRDF,WIDE2-1:>Packet reception test with a different payload length",
+	};
+	pcm_gain = gain;
+	puts("case,seed,amplitude,noise_family,base_snr_db,noise_sigma_pcm,emphasis,gain,sent,decoded,unexpected,input_clips,digital_clips");
+	for (unsigned c = 0; c < sizeof(cases) / sizeof(cases[0]); c++) {
+		for (unsigned seed = 0; seed < (verify ? 10u : 3u); seed++) {
+			rng = (verify ? 900001u : 12345u) + seed * 7919u;
+			test_packet = packets[seed % 3u];
+			pcm_scale = (float)cases[c].amplitude / 16384.0f;
+			scale_noise = !cases[c].fixed_noise;
+			noise_only = cases[c].only_noise;
+			lf_db = cases[c].lf;
+			int count = verify ? 100 : 34;
+			int found = afsk_run_emph(8000, 8000, (float)cases[c].snr, 0.0f, cases[c].emph, count);
+			if (found < 0) {
+				fputs("Weak sweep could not initialize the demodulator\n", stderr);
+				return 1;
+			}
+			float sigma = powf(10.0f, -(float)cases[c].snr / 20.0f) * 16384.0f * 0.7071f *
+				      (scale_noise ? pcm_scale : 1.0f);
+			printf("%u,%u,%d,%s,%d,%.6f,%d,%u,%d,%d,%u,%u,%u\n", c, seed, cases[c].amplitude,
+			       cases[c].fixed_noise ? "fixed" : "scaled", cases[c].snr, (double)sigma, cases[c].emph, gain,
+			       count, found, unexpected_frames, input_clips, digital_clips);
+		}
+	}
+	return 0;
 }
 
 static void test_afsk(void)
@@ -308,6 +462,65 @@ static void test_afsk(void)
 }
 
 // --- APRS formats ---
+
+#if CONFIG_APRS_RX_DIAG
+static void test_afsk_diag(void)
+{
+	afsk_demod_t d;
+	int16_t s = 4096;
+	CHECK(afsk_demod_init(&d, 8000, NULL, NULL), "diagnostic init");
+	for (unsigned i = 0; i < 7999; i++) {
+		afsk_demod(&d, &s, 1);
+	}
+	CHECK(d.diag.samples == 0, "partial window not published");
+	afsk_demod(&d, &s, 1);
+	CHECK(d.diag.seq == 1 && d.diag.samples == 8000 && d.diag.rate == 8000, "complete audio-second");
+	CHECK(d.diag.path[0].peak == 4096 && d.diag.path[0].energy == 8388608000ull,
+	      "received DC: peak and energy exceed 32 bits");
+	CHECK(d.diag.path[1].energy > 0 && d.diag.path[1].energy < d.diag.path[0].energy / 100,
+	      "high pass removes DC after its transient");
+	afsk_diag_t saved = d.diag;
+	s = 0;
+	afsk_demod(&d, &s, 1);
+	CHECK(memcmp(&saved, &d.diag, sizeof(saved)) == 0, "next partial window preserves snapshot");
+	for (unsigned i = 1; i < 8000; i++) {
+		afsk_demod(&d, &s, 1);
+	}
+	CHECK(d.diag.seq == 2 && d.diag.path[0].energy == 0 && d.diag.path[0].peak == 0,
+	      "window metrics reset, no old peak");
+	CHECK(afsk_demod_init(&d, AFSK_RATE_MAX, NULL, NULL), "highest rate");
+	uint64_t energy = 0;
+	for (uint32_t i = 0; i < AFSK_RATE_MAX; i++) {
+		bool negative = (i / 4u) & 1u;
+		s = negative ? -32768 : 32767;
+		energy += negative ? 67108864u : 67092481u;
+		afsk_demod(&d, &s, 1);
+	}
+	CHECK(d.diag.rails == AFSK_RATE_MAX && d.diag.path[0].peak == 32768, "both digital rails");
+	CHECK(d.diag.path[0].energy == energy, "full-scale 64-bit energy");
+	CHECK(d.diag.path[1].peak > 32768 && d.diag.path[1].peak <= 65538 &&
+	      d.diag.path[1].energy > 0, "filtered int32 excursions are measured, not clipped to int16");
+	CHECK(afsk_demod_init(&d, 8000, NULL, NULL) && d.diag.samples == 0 && d.diag.seq == 0,
+	      "capture reset drops old windows");
+	static uint8_t tones[150];
+	static int16_t pcm[8000];
+	for (int mark = 0; mark < 2; mark++) {
+		memset(tones, mark ? 0xff : 0, sizeof(tones));
+		afsk_mod_t m;
+		afsk_mod_init(&m, 8000);
+		CHECK(afsk_mod(&m, tones, 1200, 8000, pcm, 8000) == 8000, "one audio-second of tone");
+		CHECK(afsk_demod_init(&d, 8000, NULL, NULL), "tone init");
+		afsk_demod(&d, pcm, 8000);
+		for (int p = 0; p < AFSK_PATHS; p++) {
+			CHECK(mark ? d.diag.path[p].mark > d.diag.path[p].space :
+			      d.diag.path[p].space > d.diag.path[p].mark, "tone magnitudes, path %d mark %d", p, mark);
+		}
+	}
+	d.diag.seq = UINT32_MAX;
+	afsk_demod(&d, pcm, 8000);
+	CHECK(d.diag.seq == 0 && d.diag.samples == 8000, "sequence wrap keeps a complete window");
+}
+#endif
 
 static void test_position_build(void)
 {
@@ -1509,8 +1722,62 @@ static void test_parse_fuzz(void)
 	printf("# aprs fuzz: %ld frames, %ld decoded, %ld parsed\n", iters, decoded, parsed);
 }
 
+#if CONFIG_APRS_RX_AGC
+static void test_rx_gain(void)
+{
+	aprs_rx_gain_t g = { 0 };
+	int16_t pcm[800];
+	for (size_t i = 0; i < 800; i++) {
+		pcm[i] = 27999;
+	}
+	aprs_rx_gain_feed(&g, pcm, 799, 8000);
+	CHECK(g.step == 0, "gain: incomplete window");
+	aprs_rx_gain_feed(&g, pcm, 1, 8000);
+	CHECK(g.step == 0, "gain: below overload threshold");
+	pcm[0] = 28000;
+	aprs_rx_gain_feed(&g, pcm, 800, 8000);
+	CHECK(g.step == 1, "gain: mild overload");
+	pcm[0] = INT16_MIN;
+	aprs_rx_gain_feed(&g, pcm, 800, 8000);
+	CHECK(g.step == 2, "gain: negative rail");
+	for (unsigned i = 0; i < 20; i++) {
+		aprs_rx_gain_feed(&g, pcm, 800, 8000);
+	}
+	CHECK(g.step == 2, "gain: bounded under sustained overload");
+	memset(pcm, 0, sizeof(pcm));
+	for (unsigned i = 0; i < 49; i++) {
+		aprs_rx_gain_feed(&g, pcm, 800, 8000);
+	}
+	CHECK(g.step == 2, "gain: no early recovery");
+	pcm[0] = 20001;
+	aprs_rx_gain_feed(&g, pcm, 800, 8000);
+	CHECK(g.step == 2 && g.quiet == 0, "gain: hysteresis resets recovery");
+	pcm[0] = 20000;
+	for (unsigned i = 0; i < 50; i++) {
+		aprs_rx_gain_feed(&g, pcm, 800, 8000);
+	}
+	CHECK(g.step == 1, "gain: first slow recovery");
+	for (unsigned i = 0; i < 100; i++) {
+		aprs_rx_gain_feed(&g, pcm, 800, 8000);
+	}
+	CHECK(g.step == 0, "gain: recovery never boosts baseline");
+	g = (aprs_rx_gain_t){ 0 };
+	pcm[0] = 30000;
+	aprs_rx_gain_feed(&g, pcm, 800, 8000);
+	CHECK(g.step == 2, "gain: severe overload fast reduction");
+}
+#endif
+
 int main(int argc, char **argv)
 {
+	if (argc >= 2 && strcmp(argv[1], "--weak-sweep") == 0) {
+		if (argc != 4 || (strcmp(argv[2], "1") && strcmp(argv[2], "2") && strcmp(argv[2], "4")) ||
+		    (strcmp(argv[3], "tune") && strcmp(argv[3], "verify"))) {
+			fputs("Usage: aprsTest --weak-sweep {1|2|4} {tune|verify}\n", stderr);
+			return 2;
+		}
+		return weak_sweep((unsigned)(argv[2][0] - '0'), strcmp(argv[3], "verify") == 0);
+	}
 	if (argc == 2 && strcmp(argv[1], "--sweep") == 0) {
 		// frames decoded of 100 against the SNR (noise over the full band), flat and tilted, 8 kHz
 		for (int snr = 4; snr <= 20; snr += 2) {
@@ -1528,6 +1795,20 @@ int main(int argc, char **argv)
 		lf_db = 0.0f;
 		return 0;
 	}
+	if (argc == 4 && strcmp(argv[1], "--field-sweep") == 0) {
+#if CONFIG_APRS_RX_EXPERIMENT
+		if (strlen(argv[2]) != 1 || argv[2][0] < '0' || argv[2][0] > '3' ||
+		    (strcmp(argv[3], "tune") != 0 && strcmp(argv[3], "verify") != 0)) {
+			fputs("Usage: aprsTestExperiment --field-sweep {0..3} {tune|verify}\n", stderr);
+			return 2;
+		}
+		field_mask = (unsigned)(argv[2][0] - '0');
+		return weak_sweep(1, strcmp(argv[3], "verify") == 0);
+#else
+		fputs("Field sweep requires CONFIG_APRS_RX_EXPERIMENT\n", stderr);
+		return 2;
+#endif
+	}
 	if (argc == 3 && strcmp(argv[1], "--wav") == 0) {
 		return write_wav(argv[2]);
 	}
@@ -1535,6 +1816,16 @@ int main(int argc, char **argv)
 	test_addresses();
 	test_hdlc();
 	test_afsk();
+	test_afsk_amplitude();
+#if CONFIG_APRS_RX_EXPERIMENT
+	test_rx_experiment();
+#endif
+#if CONFIG_APRS_RX_AGC
+	test_rx_gain();
+#endif
+#if CONFIG_APRS_RX_DIAG
+	test_afsk_diag();
+#endif
 	test_position_build();
 	test_position_parse();
 	test_mice();

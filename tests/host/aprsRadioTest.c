@@ -26,6 +26,11 @@
 #include "fuzz.h"
 #include "ui/ui_svc_aprs.h"
 #include "ui/ui_svc.h"
+#if CONFIG_APRS_RX_DIAG
+#include "aprs/aprs_int.h"
+#include "debuglink/debuglink.h"
+#include "debuglink/debuglink_proto.h"
+#endif
 
 static int failures;
 static int checks;
@@ -2483,10 +2488,126 @@ static uint16_t b_rx_read(int16_t *buf, uint16_t max)
 	return k;
 }
 
+#if CONFIG_APRS_RX_AGC
+static struct {
+	uint8_t step;
+	unsigned starts, stops, changes;
+	bool active, refuse, fail, restore_fail;
+} gain_hw;
+
+static bool b_rx_gain(uint8_t step)
+{
+	if (step == HAL_AFSK_GAIN_RELEASE) {
+		gain_hw.stops++;
+		if (gain_hw.restore_fail) {
+			return false;
+		}
+		gain_hw.active = false;
+		gain_hw.step = 0;
+		return true;
+	}
+	if (step == 0 && !gain_hw.active) {
+		gain_hw.starts++;
+		if (gain_hw.refuse) {
+			return false;
+		}
+		gain_hw.active = true;
+	}
+	if (gain_hw.fail) {
+		return false;
+	}
+	gain_hw.changes++;
+	gain_hw.step = step;
+	return true;
+}
+
+static void gain_audio(int16_t value, unsigned windows)
+{
+	int16_t audio[800];
+	for (size_t i = 0; i < 800; i++) {
+		audio[i] = value;
+	}
+	for (unsigned i = 0; i < windows; i++) {
+		brx.s = audio;
+		brx.n = 800;
+		brx.pos = 0;
+		run(100);
+	}
+	brx.s = NULL;
+	brx.n = brx.pos = 0;
+}
+
+static void test_rx_gain_protection(void)
+{
+	hal_afsk_t saved = fake_afsk;
+	fake_afsk = (hal_afsk_t){ .rx_rate_hz = 8000, .rx_start = b_rx_start, .rx_read = b_rx_read,
+		.rx_stop = b_rx_stop, .rx_gain = b_rx_gain };
+	memset(&brx, 0, sizeof(brx));
+	memset(&gain_hw, 0, sizeof(gain_hw));
+	reset();
+	chan.rx_hz = chan.tx_hz = APRS_HZ;
+	settings_init();
+	radio_sm_init(&sm, now);
+	strcpy(cp_name, "Q1TST");
+	configure(60, false);
+	run(100);
+	aprs_rx_gain_stats_t g;
+	aprs_rx_gain_stats(&g);
+	CHECK(g.state == APRS_RX_GAIN_ACTIVE && gain_hw.starts == 1);
+	gain_audio(16000, 10);
+	CHECK(gain_hw.step == 0);
+	gain_audio(30000, 1);
+	aprs_rx_gain_stats(&g);
+	CHECK(g.attenuation == 2 && g.changes == 1 && gain_hw.step == 2);
+	gain_audio(0, 49);
+	CHECK(gain_hw.step == 2);
+	gain_audio(0, 1);
+	CHECK(gain_hw.step == 1);
+	gain_audio(0, 50);
+	CHECK(gain_hw.step == 0);
+	gain_audio(INT16_MIN, 1);
+	CHECK(gain_hw.step == 2);
+	aprs_rx_release();
+	aprs_rx_gain_stats(&g);
+	CHECK(!gain_hw.active && gain_hw.step == 0 && g.state == APRS_RX_GAIN_OFF && brx.stops == 1);
+	run(100);
+	gain_hw.fail = true;
+	gain_audio(30000, 1);
+	aprs_rx_gain_stats(&g);
+	CHECK(g.state == APRS_RX_GAIN_FAULT && g.failures == 1 && !gain_hw.active);
+	unsigned changes = gain_hw.changes;
+	gain_audio(30000, 5);
+	CHECK(gain_hw.changes == changes && aprs_rx_listening());
+	aprs_rx_release();
+	gain_hw.fail = false;
+	gain_hw.refuse = true;
+	run(100);
+	aprs_rx_gain_stats(&g);
+	CHECK(g.state == APRS_RX_GAIN_UNAVAILABLE && aprs_rx_listening());
+	aprs_rx_release();
+	gain_hw.refuse = false;
+	run(100);
+	gain_audio(30000, 1);
+	gain_hw.restore_fail = true;
+	aprs_rx_release();
+	aprs_rx_gain_stats(&g);
+	CHECK(g.state == APRS_RX_GAIN_FAULT && g.failures == 3 && !aprs_rx_listening());
+	memset(&gain_hw, 0, sizeof(gain_hw));
+	fake_afsk = saved;
+}
+#endif
+
 static void test_rx_board_only(void)
 {
 	hal_afsk_t saved = fake_afsk;
-	fake_afsk = (hal_afsk_t){ .rx_rate_hz = 8000, .rx_start = b_rx_start, .rx_read = b_rx_read, .rx_stop = b_rx_stop };
+	fake_afsk = (hal_afsk_t){ .rx_rate_hz = 8000, .rx_start = b_rx_start, .rx_read = b_rx_read, .rx_stop = b_rx_stop,
+#if CONFIG_APRS_RX_AGC
+		.rx_gain = b_rx_gain,
+#endif
+	};
+#if CONFIG_APRS_RX_AGC
+	memset(&gain_hw, 0, sizeof(gain_hw));
+#endif
 	memset(&brx, 0, sizeof(brx));
 	reset();
 	CHECK(aprs_can_receive());
@@ -2500,6 +2621,11 @@ static void test_rx_board_only(void)
 	aprs_rx_stats_t rs;
 	aprs_rx_stats(&rs);
 	CHECK(rs.start_fails == 0);
+#if CONFIG_APRS_RX_DIAG
+	aprs_rx_diag_t diag;
+	aprs_rx_diagnostics(&diag);
+	CHECK(diag.epoch == 1 && diag.audio.rate == 8000 && diag.audio.samples == 0);
+#endif
 	static uint8_t tones[256];
 	static int16_t audio[24000];
 	const char *line = "Q1ABC-9>APRS,WIDE2-1:!4903.50N/07201.75W-Own path";
@@ -2518,9 +2644,25 @@ static void test_rx_board_only(void)
 	CHECK(k > 0);
 	brx.s = audio;
 	brx.n = k + 1600;
+#if CONFIG_APRS_RX_DIAG
+	brx.n = sizeof(audio) / sizeof(audio[0]);
+#endif
 	run(3000);
+#if CONFIG_APRS_RX_DIAG
+	aprs_rx_diagnostics(&diag);
+	CHECK(diag.epoch == 1 && diag.audio.seq == 3 && diag.audio.samples == 8000);
+	CHECK(diag.audio.path[0].frames == 1 && diag.audio.path[1].frames == 1 && diag.audio.dups == 1);
+	aprs_rx_diag_t saved_diag = diag;
+	aprs_rx_diagnostics(&diag);
+	CHECK(memcmp(&diag, &saved_diag, sizeof(diag)) == 0);
+#endif
 	aprs_station_t st;
 	CHECK(aprs_station_count() == 1 && aprs_station(0, &st) && strcmp(st.call, "Q1ABC-9") == 0);
+#if CONFIG_APRS_RX_AGC
+	aprs_rx_gain_stats_t gain;
+	aprs_rx_gain_stats(&gain);
+	CHECK(gain.state == APRS_RX_GAIN_ACTIVE && gain.attenuation == 0 && gain.changes == 0);
+#endif
 	// A beacon can't go out on RF: blocked, never keyed
 	aprs_view_t v;
 	aprs_get_view(&v);
@@ -2543,11 +2685,19 @@ static void test_rx_board_only(void)
 	run(500);
 	aprs_rx_stats(&rs);
 	CHECK(!aprs_rx_listening() && brx.starts == 1 && rs.start_fails == 1);
+#if CONFIG_APRS_RX_DIAG
+	aprs_rx_diagnostics(&diag);
+	CHECK(diag.epoch == 1 && diag.audio.samples == 0);
+#endif
 	run(1000);
 	aprs_rx_stats(&rs);
 	CHECK(!aprs_rx_listening() && brx.starts == 2 && rs.start_fails == 2);
 	run(1100);
 	CHECK(aprs_rx_listening() && brx.starts == 3);
+#if CONFIG_APRS_RX_DIAG
+	aprs_rx_diagnostics(&diag);
+	CHECK(diag.epoch == 2 && diag.audio.seq == 0 && diag.audio.samples == 0);
+#endif
 	// Receive off and on again after a refusal: the new start is at once, not after the refused one's wait
 	c.rx_on = false;
 	aprs_set_cfg(&c, now);
@@ -2564,6 +2714,10 @@ static void test_rx_board_only(void)
 	aprs_set_cfg(&c, now);
 	run(200);
 	CHECK(aprs_rx_listening() && brx.starts == 5);
+#if CONFIG_APRS_RX_DIAG
+	aprs_rx_diagnostics(&diag);
+	CHECK(diag.epoch == 3 && diag.audio.seq == 0);
+#endif
 	// A receive rate over the build's AFSK_RATE_MAX: the demodulator refuses, counted and tried again a second later
 	c.rx_on = false;
 	aprs_set_cfg(&c, now);
@@ -2579,6 +2733,41 @@ static void test_rx_board_only(void)
 	CHECK(!aprs_rx_listening() && brx.starts == 0 && rs.start_fails >= fails + 2u && rs.start_fails <= fails + 4u);
 	fake_afsk = saved;
 }
+
+#if CONFIG_APRS_RX_DIAG
+static void diag_src_stats(uint32_t *blocks, uint32_t *lost)
+{
+	*blocks = *lost = UINT32_MAX;
+}
+
+static void test_rx_diag_view(void)
+{
+	reset();
+	hal_afsk_t saved = fake_afsk;
+	fake_afsk.rx_stats = diag_src_stats;
+	memset(&aprs_s.rx_diag, 0xff, sizeof(aprs_s.rx_diag));
+	aprs_s.rx_peak = UINT16_MAX;
+	aprs_s.demod.bits = aprs_s.demod.frames = UINT32_MAX;
+	aprs_s.demod.path[0].hdlc.fcs_errors = aprs_s.demod.path[0].hdlc.aborts = UINT32_MAX;
+	aprs_s.rx_start_fails = UINT32_MAX;
+	aprs_s.nmsg = 1;
+	memset(aprs_s.msgs[0].from, 'A', sizeof(aprs_s.msgs[0].from) - 1);
+	memset(aprs_s.msgs[0].text, 'B', sizeof(aprs_s.msgs[0].text) - 1);
+	char text[DL_REPLY_MAX];
+	dl_text_t t;
+	dl_text_init(&t, text, sizeof(text) - 1);
+	dl_text(&t, "section=aprs_rx\n");
+	debuglink_view_aprs(2, &t);
+	CHECK(!t.full && t.len < sizeof(text) - 1);
+	text[t.len] = '\0';
+	CHECK(strstr(text, "aprs.rx0_energy=0xffffffffffffffff\n") != NULL);
+	CHECK(strstr(text, "aprs.rx1_energy=0xffffffffffffffff\n") != NULL);
+	CHECK(strstr(text, "aprs.rx1_aborts=4294967295\n") != NULL);
+	CHECK(strstr(text, "aprs.rx_diag_built=1\n") != NULL);
+	CHECK(strstr(text, "aprs.msg_text=BBBBBBBB") != NULL);
+	fake_afsk = saved;
+}
+#endif
 
 // A board whose receiver decodes the packets itself (rx_frame, no audio): its frames reach the station list only
 // while the core listens, and nothing is taken from it after the stop
@@ -2743,8 +2932,50 @@ static void test_kiss_shared_decoder(void)
 	aprs_host_kiss_end(APRS_KISS_TCP);
 }
 
+#if CONFIG_APRS_RX_EXPERIMENT
+static void test_rx_experiment_control(void)
+{
+	hal_afsk_t saved = fake_afsk;
+	fake_afsk = (hal_afsk_t){ .rx_rate_hz = 8000, .rx_start = b_rx_start, .rx_read = b_rx_read,
+		.rx_stop = b_rx_stop, .rx_gain = b_rx_gain };
+	memset(&brx, 0, sizeof(brx));
+	memset(&gain_hw, 0, sizeof(gain_hw));
+	reset();
+	chan.rx_hz = chan.tx_hz = APRS_HZ;
+	settings_init();
+	radio_sm_init(&sm, now);
+	run(100);
+	CHECK(aprs_rx_experiment_get() == APRS_RX_EXPERIMENT_ALL);
+	CHECK(!aprs_rx_experiment_set(4));
+	uint8_t request[] = { DL_APRS_OP_RX_EXPERIMENT, 4 };
+	uint8_t out[8];
+	CHECK(debuglink_cmd_aprs(request, sizeof(request), out, sizeof(out)) == 1 && out[0] == DL_ST_BAD_ARG);
+	CHECK(debuglink_cmd_aprs(request, 1, out, sizeof(out)) == 1 && out[0] == DL_ST_BAD_ARG);
+	for (unsigned mask = 0; mask <= APRS_RX_EXPERIMENT_ALL; mask++) {
+		request[1] = (uint8_t)mask;
+		CHECK(debuglink_cmd_aprs(request, sizeof(request), out, sizeof(out)) == 1 && out[0] == DL_ST_OK);
+		run(100);
+		CHECK(aprs_rx_experiment_get() == mask);
+		CHECK(aprs_rx_listening());
+		CHECK(aprs_s.demod.digital_agc == ((mask & APRS_RX_EXPERIMENT_DIGITAL) != 0));
+		CHECK(gain_hw.active == ((mask & APRS_RX_EXPERIMENT_HARDWARE) != 0));
+	}
+	char text[256];
+	dl_text_t t;
+	dl_text_init(&t, text, sizeof(text) - 1);
+	debuglink_view_aprs(3, &t);
+	text[t.len] = '\0';
+	CHECK(!t.full && strstr(text, "aprs.rx_experiment_mask=3\n") != NULL);
+	aprs_rx_release();
+	fake_afsk = saved;
+}
+#endif
+
 int main(void)
 {
+#if CONFIG_APRS_RX_EXPERIMENT
+	test_rx_experiment_control();
+#endif
 	test_defaults();
 	test_beacon_on_air();
 	test_tx_limit();
@@ -2802,6 +3033,12 @@ int main(void)
 	test_mute();
 	test_aprs_squelch_hold();
 	test_rx_board_only();
+#if CONFIG_APRS_RX_AGC
+	test_rx_gain_protection();
+#endif
+#if CONFIG_APRS_RX_DIAG
+	test_rx_diag_view();
+#endif
 	test_rx_board_frames();
 	test_station_lookup();
 	test_station_range();

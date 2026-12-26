@@ -118,7 +118,7 @@ STORAGE = 0x0F
 SPLIT = 0x15                        # split duplex (CONFIG_HOTSPOT_SPLIT builds only; docs/spec/debuglink.md 3.15)
 SPLIT_OP_VARIANT, SPLIT_OP_VIEW = 1, 2
 APRS = 0x11
-APRS_OP_SEND_NOW, APRS_OP_STATUS, APRS_OP_MESSAGE, APRS_OP_TEST_CALL, APRS_OP_SET, APRS_OP_NMEA = range(1, 7)
+APRS_OP_SEND_NOW, APRS_OP_STATUS, APRS_OP_MESSAGE, APRS_OP_TEST_CALL, APRS_OP_SET, APRS_OP_NMEA, APRS_OP_RX_EXPERIMENT = range(1, 8)
 CRASH = 0x1B                        # the crash log (CONFIG_CRASH_LOG; docs/spec/debuglink.md 3.19)
 CRASH_OP_CLEAR, CRASH_OP_TEST = range(2)
 HWOPT = 0x21                        # the board's hardware options (docs/spec/debuglink.md 3.25)
@@ -260,7 +260,7 @@ VIEW_SECTIONS = ["core", "channel", "dmr", "dmr_call", "dmr_stats", "hotspot", "
                  "t3_svc", "t3_roam", "voice_cap", "t3_msg", "t3_ra", "p25", "p25_trunk", "nxdn", "power", "dmrip",
                  "sensors", "ysf", "ysf_rx",
                  "ysf_rooms", "bt", "fota", "aprs_rx", "dmr_modem", "p25_p2", "radio_set",
-                 "net_tcp", "board_more"]
+                 "net_tcp", "board_more", "aprs_experiment"]
 
 OP_CHANNEL_STEP, OP_ZONE_POS, OP_ZONE, OP_VFO, OP_VFO_SET, OP_VFO_STEP, OP_POWER, OP_SQUELCH, OP_BANDWIDTH, \
     OP_TONE, OP_MONITOR, OP_CLEAR_TEMP, OP_REPLY_CANCEL, OP_HOTSPOT_EXIT, OP_DMR_TARGET, OP_DMR_CONTACT, \
@@ -1969,6 +1969,12 @@ class DebugLink:
         """A RAM-only callsign for bench tests ("" = back to the radio name)."""
         self.aprs_request(APRS_OP_TEST_CALL, call.upper().encode("ascii")[:9])
 
+    def aprs_rx_experiment(self, mask):
+        """RAM-only experimental RX mask: physical protection 1, digital gain 2."""
+        if not 0 <= mask <= 3:
+            raise ValueError("APRS experimental mask must be between 0 and 3")
+        self.aprs_request(APRS_OP_RX_EXPERIMENT, bytes([mask]))
+
     def aprs_set(self, field, value):
         """One APRS setting (saved): a name from APRS_FIELDS; lat / lon in degrees (float) or 1e-7 degree ints."""
         if field in ("lat", "lon") and isinstance(value, float):
@@ -2554,6 +2560,11 @@ def cmd_aprs(link, a):
         link.aprs_message(args[0].upper(), " ".join(args[1:]))
     elif a.op == "call":
         link.aprs_test_call(args[0] if args else "")
+    elif a.op == "experiment":
+        if len(args) != 1:
+            print("aprs experiment: MASK (0..3)", file=sys.stderr)
+            return 2
+        link.aprs_rx_experiment(int(args[0], 0))
     elif a.op == "set":
         if len(args) != 2 or args[0] not in APRS_FIELDS:
             print(f"aprs set: FIELD VALUE, FIELD one of {', '.join(APRS_FIELDS)}", file=sys.stderr)
@@ -3749,7 +3760,7 @@ def main(argv=None):
     p = sub.add_parser("ptt")
     p.add_argument("--seconds", type=float, required=True)
     p = sub.add_parser("aprs", help="APRS: send now, status, message, test call, settings, NMEA (docs/spec/aprs.md)")
-    p.add_argument("op", choices=["send", "status", "msg", "call", "set", "nmea"])
+    p.add_argument("op", choices=["send", "status", "msg", "call", "set", "nmea", "experiment"])
     p.add_argument("args", nargs="*", help="status: TEXT; msg: CALL TEXT; call: [CALLSIGN]; set: FIELD VALUE "
                    f"(fields {', '.join(APRS_FIELDS)}; region na|eu|au|nz|jp|cn|custom, pos_src auto|gps|host|fixed, "
                    "via rf|dmr|both, lat / lon in degrees, freq_hz in Hz or MHz with a point); nmea: SENTENCE")

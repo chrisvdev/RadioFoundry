@@ -1759,7 +1759,7 @@ Hardware behaviors that bite a fresh implementation, and what is still open.
 | 1 | The HR_C6000 "SPI0 page register" access layer does not exist on the HR_C7000. Any CTCSS / DCS / DTMF / RX gain call that still goes through it is a **no-op** | C7000 sub-audio receive, DCS and DMR volume do nothing |
 | 2 | DCS needs the code written to CDCSS_ADDR (TX) and the FD6818 side set up (RX); setting FM_MOD bits alone sends nothing | No DCS without both |
 | 3 | The FD6818 CTCSS tone value must not be truncated to whole tens of Hz before scaling | Wrong CTCSS frequency |
-| 4 | The volume knob works on the amplifier. RadioFoundry has no `hal_radio_t.volume` here: the FM chip's register 0x48 (`BBBF`, the post-init and mode-entry lists in section 8) is written only at mode entry and a chip gain below an analog knob would not "override" it, so the debug link's volume operation answers "unavailable" (unverified) | No volume control from the radio core |
+| 4 | The volume knob works on the amplifier. RadioFoundry has no `hal_radio_t.volume` here: the FM chip's register 0x48 (`BBBF`, the post-init and mode-entry lists in section 8) is normally written at mode entry; experimental APRS protection can also attenuate it while listening. A chip gain below an analog knob would not "override" it, so the debug link's volume operation answers "unavailable" (unverified) | No volume control from the radio core |
 | 5 | The mic/VOX ADC read needs a channel set-up that single-scan mode can deliver | VOX and mic level meter wrong otherwise |
 | 6 | Timer naming clash: the SDK calls the timer at 0x14000000 "Timer 0", the manual calls it "Timer 1"; both "VECTOR_TIMER0" and "VECTOR_TIMER1" are vector 33 | Use the address and the vector, not the name |
 | 7 | Timer 3 is the DMR PA one-shot and Timer 4 the AFSK top-up; a battery poll must not use either | Keep the assignment consistent |
@@ -1771,6 +1771,24 @@ Hardware behaviors that bite a fresh implementation, and what is still open.
 | 13 | SYS_SOFT_RSTN values 0x180 / 0x190 hold most modem blocks in reset if the manual's "low active" is right, yet FM works | Bit meanings need checking on hardware |
 | 14 | LED colors of GPIO 0x20 / 0x21 | Settled on a radio: 0x20 green, 0x21 red (5) |
 | 15 | PWM backlight duty only spans half the range (FP 0..100 with PER 200) | Check on hardware |
+
+### Experimental APRS receive gain protection
+
+The optional [APRS receive overload protection](aprs.md#532-experimental-receive-overload-protection)
+uses the shared FD6818 driver, not the HR_C7000 RF_MODE gain. Its board hook accepts only the classic
+RF section in FM, awake and receiving with APRS listening, and no separate `BOARD_VOLUME_HEADER` owner.
+The driver requires the default RF profile and the exact `0x48=0xBBBF` baseline, preserving all upper bits.
+The characterized attenuation steps are `0xBBBE` and `0xBBBC`; release restores the original word unless
+unrelated fields have changed, which reports a fault without overwriting them.
+The mode table takes ownership of this register at a mode change, so a late release cannot restore FM over DMR.
+
+Passive live characterization on the DM-32UV classic RF section confirmed 15/14/15 and 15/12/15
+without a capture restart or source block losses. Observed median PCM RMS fell about 9% and 27% respectively,
+then returned close to baseline. Traffic was uncontrolled; these are not calibrated gain or sensitivity measurements.
+The automatic controller is host tested and was installed for a receive-only status check on the radio.
+It remained active at baseline with no gain failures, capture restarts or lost source blocks during 80 observed
+audio windows. There was no digital clipping event, so automatic attenuation and recovery remain **untested
+on the radio**. No claim is made for RF section B, other AF words or recovery of upstream analog clipping.
 
 ---
 

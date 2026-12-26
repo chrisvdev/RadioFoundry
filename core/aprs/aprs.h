@@ -20,6 +20,9 @@
 #include "config.h"
 #include "aprs/ax25.h"
 #include "position/position.h"
+#if CONFIG_APRS_RX_DIAG
+#include "aprs/afsk.h"
+#endif
 
 // Destination: our registered tocall APRDF?, the sixth character the board's (board.toml aprs_tocall, passed in by the
 // build; docs/spec/aprs.md 4.2). "0" is no radio: the host tests
@@ -201,8 +204,36 @@ void aprs_rf_done(aprs_rf_result_t r, uint32_t now_ms);
 typedef struct {
 	uint16_t peak;
 	uint32_t bits, frames, fcs_errors, aborts, start_fails;
+#if CONFIG_APRS_RX_EXPERIMENT
+	uint16_t digital_gain_q8;
+	uint32_t digital_clips;
+#endif
 } aprs_rx_stats_t;
 void aprs_rx_stats(aprs_rx_stats_t *out);
+#if CONFIG_APRS_RX_EXPERIMENT
+enum { APRS_RX_EXPERIMENT_HARDWARE = 1, APRS_RX_EXPERIMENT_DIGITAL = 2,
+       APRS_RX_EXPERIMENT_ALL = 3 };
+// RAM only; the radio task releases and restarts RX when applying a changed mask.
+bool aprs_rx_experiment_set(uint8_t mask);
+uint8_t aprs_rx_experiment_get(void);
+#endif
+#if CONFIG_APRS_RX_AGC
+enum { APRS_RX_GAIN_OFF, APRS_RX_GAIN_ACTIVE, APRS_RX_GAIN_UNAVAILABLE, APRS_RX_GAIN_FAULT };
+typedef struct {
+	uint32_t changes, failures;
+	uint8_t state, attenuation;
+} aprs_rx_gain_stats_t;
+// Any task, a coherent status copy; failed writes/restoration remain observable after reception stops.
+void aprs_rx_gain_stats(aprs_rx_gain_stats_t *out);
+#endif
+#if CONFIG_APRS_RX_DIAG
+typedef struct {
+	uint32_t epoch;		// successful capture starts since boot
+	afsk_diag_t audio;
+} aprs_rx_diag_t;
+// Any task: the last completed audio window, without resetting the receiver
+void aprs_rx_diagnostics(aprs_rx_diag_t *out);
+#endif
 // Received audio (the radio task reads it from the board's receive path or the PCM stream while receiving FM)
 void aprs_rx_audio(const int16_t *s, size_t n, uint32_t now_ms);
 // A decoded AX.25 frame (without the FCS): from the demodulator, or the tests

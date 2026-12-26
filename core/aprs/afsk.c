@@ -95,6 +95,9 @@ bool afsk_demod_init(afsk_demod_t *d, uint32_t rate, afsk_frame_fn fn, void *ctx
 		return false;
 	}
 	d->rate = rate;
+#if CONFIG_APRS_RX_EXPERIMENT
+	d->digital_gain = 256;
+#endif
 	d->hp_a = HP_A(rate);
 	d->win = (uint16_t)win;
 	d->inc_mark = phase_inc(AFSK_MARK_HZ, rate);
@@ -157,6 +160,21 @@ static void path_sample(afsk_demod_t *d, afsk_path_t *p, int32_t x, int32_t x_ol
 		p->sum[k] += ((x * osc[k]) >> MIX_SHIFT) - ((x_old * osc[4 + k]) >> MIX_SHIFT);
 	}
 	uint32_t mm = mag(p->sum[0], p->sum[1]), ms = mag(p->sum[2], p->sum[3]);
+#if CONFIG_APRS_RX_DIAG
+	afsk_diag_path_t *diag = &d->diag_work.path[p - d->path];
+	uint32_t amplitude = (uint32_t)(x < 0 ? -x : x);
+	int32_t scaled = x / 4;	// the filter's proven bound keeps the square within signed 32 bits
+	diag->energy += (uint32_t)(scaled * scaled);
+	if (amplitude > diag->peak) {
+		diag->peak = amplitude;
+	}
+	if (mm > diag->mark) {
+		diag->mark = mm;
+	}
+	if (ms > diag->space) {
+		diag->space = ms;
+	}
+#endif
 	p->peak_mark = peak(p->peak_mark, mm, d->decay_shift);
 	p->peak_space = peak(p->peak_space, ms, d->decay_shift);
 	// mm / peak_mark - ms / peak_space against the hysteresis, cross multiplied (both peaks > 0 once audio arrives):
@@ -189,6 +207,38 @@ static void path_sample(afsk_demod_t *d, afsk_path_t *p, int32_t x, int32_t x_ol
 
 static void sample(afsk_demod_t *d, int16_t s)
 {
+#if CONFIG_APRS_RX_EXPERIMENT
+	if (d->digital_agc) {
+		uint16_t amplitude = (uint16_t)(s < 0 ? -(int32_t)s : s);
+		if (amplitude > d->digital_peak) {
+			d->digital_peak = amplitude;
+		}
+		if (d->boost_inhibited || amplitude >= 8192u) {
+			d->digital_gain = 256;
+		} else if (amplitude != 0 && (uint32_t)amplitude * d->digital_gain > 8192u * 256u) {
+			d->digital_gain = (uint16_t)(8192u * 256u / amplitude);
+		}
+		if (++d->digital_samples >= d->rate / 10u) {
+			uint32_t target = d->digital_peak >= 256u && !d->boost_inhibited ?
+				8192u * 256u / d->digital_peak : 256u;
+			if (target > 1024u) {
+				target = 1024u;
+			}
+			if (target < 256u) {
+				target = 256u;
+			}
+			d->digital_gain = (uint16_t)(target < d->digital_gain ? target :
+				target > d->digital_gain + 64u ? d->digital_gain + 64u : target);
+			d->digital_samples = 0;
+			d->digital_peak = 0;
+		}
+		int32_t amplified = (int32_t)s * d->digital_gain / 256;
+		if (amplified > 32767 || amplified < -32768) {
+			d->digital_clips++;
+		}
+		s = (int16_t)(amplified > 32767 ? 32767 : amplified < -32768 ? -32768 : amplified);
+	}
+#endif
 	// the oscillators are shared: cos (sine a quarter turn on) and sin for each tone, now and one bit back
 	uint32_t ph[4] = { d->ph_mark, d->ph_space, d->ph_mark - d->back_mark, d->ph_space - d->back_space };
 	int32_t osc[8];
@@ -212,6 +262,23 @@ static void sample(afsk_demod_t *d, int16_t s)
 	}
 	path_sample(d, h, x, d->hist_hp[d->pos], osc);
 	d->hist_hp[d->pos] = x;
+#if CONFIG_APRS_RX_DIAG
+	if (s >= 32760 || s <= -32760) {
+		d->diag_work.rails++;
+	}
+	if (++d->diag_work.samples == d->rate) {
+		d->diag_work.seq = d->diag.seq + 1u;
+		d->diag_work.rate = d->rate;
+		d->diag_work.dups = d->dups;
+		for (int p = 0; p < AFSK_PATHS; p++) {
+			d->diag_work.path[p].frames = d->path[p].hdlc.frames;
+			d->diag_work.path[p].fcs_errors = d->path[p].hdlc.fcs_errors;
+			d->diag_work.path[p].aborts = d->path[p].hdlc.aborts;
+		}
+		d->diag = d->diag_work;
+		memset(&d->diag_work, 0, sizeof(d->diag_work));
+	}
+#endif
 	if (++d->pos >= d->win) {
 		d->pos = 0;
 	}

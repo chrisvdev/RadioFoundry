@@ -421,6 +421,27 @@ The storage section reports `settings.smeter_text`: 0 for S, 1 for dBm, 2 for bo
 | 51 | `net_tcp` | the network counters, split from `net` for the reply size: with TCP `tcp.open tcp.segs_in tcp.segs_out tcp.retransmits tcp.rst_out tcp.bad_checksum tcp.accepted tcp.refused tcp.no_slot tcp.timeouts` (`tcp-services.md`), then `netif.rx netif.rx_dropped netif.tx netif.tx_busy netif.reconnects netif.switch_fallbacks netif.tx_stalls`; `net_tcp.built=0` without the network services |
 | 52 | `board_more` | the board's own keys (`board_t.view_line`) past the first 24, which are in `board`; empty on a board with fewer |
 
+With `CONFIG_APRS_RX_DIAG=y`, `aprs_rx` also reports coherent audio windows and per-path HDLC counters.
+
+Section 53, `aprs_experiment`, reports `aprs.rx_experiment_built`; an experimental build adds
+`aprs.rx_experiment_mask`, `aprs.rx_digital_gain_q8` and `aprs.rx_digital_clips`. Keeping these keys in their own
+section preserves the original receive section's maximum reply size.
+APRS operation 7 (`DL_APRS_OP_RX_EXPERIMENT`) accepts exactly one mask byte, 0..3: physical protection 1
+and digital gain 2. Invalid masks or lengths return BAD_ARG; builds without the experiment
+return UNAVAILABLE. The change is RAM-only and applied by the radio task, which restarts RX.
+`rfoundry_debug.py aprs experiment MASK` sets the mask; `view aprs_experiment` reads the applied value.
+Every reboot of an experimental build restores mask 3.
+`aprs.rx_diag_built` identifies the capability independently of the view version; new keys do not bump it.
+
+`CONFIG_APRS_RX_AGC` adds `aprs.rx_agc_built` and, when enabled, `aprs.rx_agc_state`,
+`aprs.rx_agc_attenuation`, `aprs.rx_agc_changes` and `aprs.rx_agc_failures` in `aprs_rx`.
+The attenuation is a verified step index, not a register value. `unavailable` leaves normal receive audio
+unchanged; `fault` means a change or restoration failed. These read-only keys do not reset the controller
+or authorize gain writes. See [aprs.md](aprs.md#532-experimental-receive-overload-protection).
+The fields, hexadecimal 64-bit energy format, epochs and interpretation limits are in
+[aprs.md](aprs.md#531-optional-receive-diagnostics). The original receive counters and newest-message keys
+remain unchanged.
+
 With `CONFIG_KEY_ASSIGN` and at least one assignable key, `link` also reports `key.first.bit` (the first
 `board.side_keys` entry, for KEY kind 1) and `key.first.press` (its saved `keyfn_t`, [ui.md](ui.md#31-key-assignment)).
 The saved value changes after the Settings write completes; it lets a test restore the assignment through the UI.

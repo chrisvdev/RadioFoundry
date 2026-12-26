@@ -232,6 +232,42 @@ The radio core stops the path when it tunes away from the APRS frequency or out 
 (`radio_sm.c` `tune`, `aprs_rx_release()`): on the HR_C7000 a P25, NXDN or YSF engine can't start while the path
 holds the FM receive copy interrupt (`dmr_glue.c` `air_take`).
 
+#### 5.3.1 Optional receive diagnostics
+
+`CONFIG_APRS_RX_DIAG` defaults off and requires `CONFIG_APRS_RX`. It measures both existing demodulator paths
+without changing samples, decisions, filters or frame delivery. Path 0 uses the received signed 16-bit PCM.
+Path 1 uses the high-pass output as signed 32-bit values; excursions beyond the signed 16-bit range are valid
+filter output, not evidence of analog clipping.
+
+The demodulator publishes the last complete window of `rx_rate` samples, one audio-second. Each successful
+capture start increments `rx_epoch` and clears the published window. `rx_samples=0` means no complete window
+yet, including a refused start; the epoch advances only after a successful start. Sequence `rx_window` restarts
+at 1 for each capture and wraps modulo 2^32. Polling does not reset anything. Source gaps can make an audio-second
+longer than a wall-clock second. Read at least once per audio-second and record skipped window numbers rather
+than treating snapshots as contiguous audio.
+
+The radio task copies completed windows under the engine lock. Debug link readers take a coherent copy without
+holding the lock during demodulation. Window peaks and energy reset for each window. HDLC frames, FCS errors,
+aborts and deduplicated copies are cumulative within the capture epoch, sampled at the window boundary.
+The sums of per-path valid frames equal delivered frames plus deduplicated copies; errors are not lost packets.
+
+| Metric in `aprs_rx` | Meaning |
+|---|---|
+| `aprs.rx_diag_built` | 1 when these diagnostics are compiled; 0 with APRS RX but without diagnostics |
+| `aprs.rx_epoch rx_window rx_rate rx_samples` | Capture epoch, window sequence, sample rate and window sample count |
+| `aprs.rx_rails` | Received samples at or beyond +32760 or -32760; a proximity count, not proof of analog clipping |
+| `aprs.rx_dups` | Valid copies dropped by the existing cross-path deduplication |
+| `aprs.rx0_peak rx1_peak` | Largest absolute sample in each path during the window |
+| `aprs.rx0_energy rx1_energy` | Unsigned 64-bit hexadecimal sums of `(sample / 4)^2`; division truncates toward zero |
+| `aprs.rx0_mark rx0_space rx1_mark rx1_space` | Window maxima of the existing quadrature magnitudes before normalization, at 1200 and 2200 Hz |
+| `aprs.rx0_frames rx0_fcs rx0_aborts`, and `rx1_*` | Each path's cumulative HDLC counters |
+
+Compute approximate RMS on the host as `4 * sqrt(energy / samples)`, only for complete nonempty windows.
+Dividing samples by four bounds each square below 2^29 for the filter's proven maximum magnitude of 65538;
+the sum fits 64 bits at every accepted sample rate. No floating point, FFT or per-sample 64-bit multiplication
+is added to the MCU. Tone maxima can occur at different times and include noise; their ratio is not a calibrated
+deviation or twist measurement. These counters contain no recorded audio or frame contents.
+
 The **mute** setting (`aprs_cfg_t.mute`, the APRS page's "Mute APRS audio", `CONFIG_APRS_RX`) keeps the speaker
 silent on the APRS frequency in FM while the squelch is open, unless Monitor holds it open (`radio_sm.c` `outputs`,
 `aprs_mute_hz()`). The receive path must keep its audio, so it depends on where the board's decoder reads it:
@@ -244,6 +280,73 @@ silent on the APRS frequency in FM while the squelch is open, unless Monitor hol
 A muted signal doesn't light the screen (`radio_view_wakes`). The green LED and Stations heard are unaffected, and a
 second receiver's speaker isn't held off by a muted carrier.
 Off by default.
+
+#### 5.3.2 Experimental receive overload protection
+
+`CONFIG_APRS_RX_AGC` defaults off and requires `CONFIG_APRS_RX`. It uses the optional
+`hal_afsk_t.rx_gain` hook on a board's own PCM receive path. It does not multiply samples or change the
+demodulator, RF gain, squelch, volume setting or receive frequency. No hook, a frame-only receiver or the
+shared PCM stream fallback reports `unavailable` and continues normal reception.
+
+The hook acquires the original gain with attenuation 0, applies two increasing attenuation steps with 1 and 2,
+and restores/releases it with `HAL_AFSK_GAIN_RELEASE`. It must never boost above the original gain.
+The backend verifies register readback and preserves unrelated fields. Only characterized profiles and
+levels are accepted; a separate volume owner must not expose the hook. Release runs before capture stops
+or the core retunes, including PTT and mode changes. If another owner changes unrelated gain-register fields,
+restoration refuses to overwrite them and reports a fault. Do not write the gain register while this controller owns it.
+
+The portable controller measures peak magnitude in 100 ms of audio, independent of block boundaries.
+A peak of at least 28000 selects the next attenuation step, capped at 2; at least 30000 selects step 2 directly.
+These are experimental headroom thresholds, not measured analog clipping points.
+After five consecutive audio-seconds with every window peak at or below 20000, it recovers one step.
+An intermediate or high peak resets recovery. Silence cannot boost beyond step 0, and missing samples
+cannot advance the audio-time recovery clock. The radio task applies at most one change per poll after
+draining the audio, outside the engine lock. No bus calls occur in the demodulator or interrupt context.
+
+A refused acquisition reports `unavailable`; a failed change attempts restoration, records a failure and
+disables adjustment for that capture. A failed restoration reports `fault`, not successful restoration.
+There is no automatic retry until a new capture starts. The existing `aprs_rx` view includes:
+
+| Key | Meaning |
+| --- | --- |
+| `aprs.rx_agc_built` | The protection feature is compiled |
+| `aprs.rx_agc_state` | `off`, `active`, `unavailable` or `fault` |
+| `aprs.rx_agc_attenuation` | Last verified attenuation step, 0..2; not a hardware register value |
+| `aprs.rx_agc_changes` | Successful changes since initialization |
+| `aprs.rx_agc_failures` | Refused acquisitions, failed changes or failed restorations |
+
+Gain changes may disturb a frame already being received and affect speaker/host audio sharing the physical
+input. The first clipped samples cannot be repaired, and upstream clipping may never reach the PCM rails.
+This is not an RF sensitivity improvement or a guarantee against analog overload. Static level response was
+characterized on one receive setup; the automatic controller still needs opt-in hardware validation.
+Host tests cover thresholds, bounds, recovery, ordinary packet decoding, refused starts, failure restoration
+and mode ownership. A passive HIL status check does not establish protection effectiveness.
+
+#### 5.3.3 Receive settings and demodulation
+
+`CONFIG_APRS_RX_EXPERIMENT` is an experimental, default-off build option requiring APRS RX and its physical
+overload protection. In an enabled build, both experimental options start enabled after each reboot.
+The RAM-only debug link mask selects physical protection (1) and digital gain (2).
+Mask 0 restores baseline decoding without experimental protection; mask 1 keeps only physical protection.
+Changing the mask releases and restarts the receive path, resetting its demodulator counters and diagnostic epoch.
+Do not change the mask during a measurement. Other digital modes, RF AGC, transmitted audio and speaker PCM
+are unchanged by the digital processing.
+
+The digital gain begins at unity and is limited to four times the input. Each 100 ms of received audio selects
+a gain targeting a peak of 8192, with increases limited to 0.25 per window. Peaks below 256 do not request a boost.
+A sudden larger sample reduces the gain immediately; full-scale input returns it to unity. Physical attenuation
+or a protection fault inhibits digital boost. Silence returns the gain to unity; the controller cannot distinguish
+noise from a weak signal and does not improve RF SNR or repair upstream clipping.
+
+The original filters, unfiltered path and existing cross-path deduplication remain unchanged.
+The `aprs_experiment` debug link section reports the applied mask,
+digital gain in Q8 (256 is unity), and digital saturation count for the current receive capture.
+With digital gain on, the existing demodulator-window diagnostics describe the processed input; `rx_peak`
+still describes raw PCM. Do not compare their levels as though both measured the same point.
+
+Host tests cover low-amplitude payloads with digital gain on and off, gain limits, silence, sudden
+full-scale input, physical-attenuation inhibition, all control masks, and the original diagnostic reply size.
+Field effectiveness and CPU headroom still require hardware validation.
 
 The receive setting and messaging default to on when the radio can receive (`aprs_can_receive()`: the build has
 `CONFIG_APRS_RX` and one of the two paths exists).
@@ -273,6 +376,20 @@ Host sweep (`aprsTest --sweep`, frames decoded of 100, noise over the full band)
 | Flat | 96 | 100 | 100 | 100 (one path: 7) |
 | De-emphasized (flat transmitter, 750 us receiver) | 98 | 100 | 100 | 99 (one path: 57) |
 | Pre-emphasized (pre-emphasizing transmitter, flat receiver) | 11 | 51 | 76 | 92 (one path: 0) |
+
+`aprsTest --weak-sweep {1|2|4} {tune|verify}` adds a reproducible host-only CSV sweep at 8 kHz.
+It separates low PCM amplitude at constant nominal SNR from a smaller signal with fixed noise,
+then quantizes to signed 16-bit PCM before applying the selected fixed digital gain with saturation.
+The output counts correct payloads, unexpected frames, input clipping and digital clipping.
+It includes emphasis mismatch, low-frequency interference, silence and noise-only controls.
+`sent` counts generated trials, including the controls without packet audio.
+
+Tune uses three seeds with 34 trials each; verification uses ten independent seeds with 100 trials each,
+1000 per case, and three known payloads. `base_snr_db` describes the unscaled generator;
+fixed-noise cases have a lower nominal SNR after reducing the signal. `noise_sigma_pcm` reports the
+Gaussian noise standard deviation before PCM quantization and digital gain. This sweep does not change
+the firmware's filters or implement an adaptive gain controller; multiplying PCM cannot recover
+information already lost at quantization or improve the signal/noise ratio by itself.
 
 Squelch gated audio loses the start of a transmission until the squelch opens; the sender's TX delay (flags before
 the frame) covers that. The debug link's `aprs.rx_peak`, `rx_bits` and HDLC counters

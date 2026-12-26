@@ -1,7 +1,12 @@
 <!-- SPDX-License-Identifier: MIT -->
+
 <!-- Copyright (c) 2026 ChrisVDev -->
 
 # Build configuration
+
+The experimental `CONFIG_APRS_RX_EXPERIMENT=y` option requires `CONFIG_APRS_RX=y` and
+`CONFIG_APRS_RX_AGC=y`. It defaults off and enables independently selectable physical protection and
+bounded digital gain. See [APRS receive](spec/aprs.md#533-receive-settings-and-demodulation).
 
 Features that cost flash, and values that differ per radio, are chosen at build time. Defaults live in
 `config/features.mk`. A platform changes them for every radio on it in `platform/<p>/config.mk`, a board changes them
@@ -109,6 +114,8 @@ below are for an STM32F4 radio.
 | `CONFIG_APRS` | = FM, where one backend can be on | APRS (`core/aprs`, `docs/spec/aprs.md`): the engine: our position sent by the beacon triggers, its settings and its page. With DMR it sends positions over DMR (LRRP or UDT reports to a gateway ID; it builds the DMR data core), and on FM through `CONFIG_APRS_AFSK` below. It needs one of the two, so `CONFIG_DMR=n` turns APRS off where AFSK is off (not written for the radio, or `CONFIG_APRS_AFSK=n`). Transmit stays off until the user turns it on. About 2.8 KB RAM with both |
 | `CONFIG_APRS_AFSK` | = APRS and FM | APRS on FM: position, status and message packets as AX.25 / Bell 202 AFSK through `board.afsk`, a KISS TNC on the host port. Off, APRS goes over DMR only and nothing of AX.25 is built |
 | `CONFIG_APRS_RX` | = APRS_AFSK (n where no receive audio is written) | APRS receive: the AFSK demodulator on the board's received audio, station list, messages to us with acks, the digipeater. Useful only where the board can sample received audio: its own AFSK receive path, or FM receive audio on the PCM stream (`docs/spec/aprs.md` 5.3). About 6 KB RAM more |
+| `CONFIG_APRS_RX_DIAG` | n | Optional APRS receive diagnostics: complete audio-second windows with peak, energy and tone magnitudes for both demodulator paths, per-path HDLC counters, and capture epochs in the existing `aprs_rx` debug link section ([aprs.md](spec/aprs.md) 5.3.1). Needs APRS_RX. No audio recording or decoding changes |
+| `CONFIG_APRS_RX_AGC` | n | Experimental overload protection for APRS receive audio, through an optional `hal_afsk_t.rx_gain` hook. Needs APRS_RX. Attenuates near the PCM limit and slowly returns to the original gain; never boosts it. Status and failures appear in `aprs_rx`. Unsupported paths keep normal receive audio and report unavailable. The physical gain can also affect speaker or host audio sharing that input ([aprs.md](spec/aprs.md) 5.3.2) |
 | `CONFIG_GPS_SKY` | = GPS | the GPS screen under Tools > Position: satellites on a sky plot and signal bars, fix quality, grid locator (`core/position/nmea_sky.c`, `core/ui/ui_gps.c`; `docs/spec/ui.md` 2.3). Off, that page is text |
 | `CONFIG_SATELLITE_TLE` | y when `DEBUGLINK=y` (full and amateur; n in commercial, when `DEBUGLINK=n` or on a board without a display; a board may default it off for flash limits) | satellite TLE inventory transfer and tracking support (`docs/spec/satellite.md`); radios with a dedicated data-flash range store up to 10 records, using 12 KB from update staging. The board must also have enough program flash for the feature |
 | `CONFIG_APRS_IGATE` | = APRS_RX and HOSTLINK (n where flash is short) | the iGate rules, RF to APRS-IS and messages back, with the host helper `tools/aprs_gate.py` holding the APRS-IS connection |

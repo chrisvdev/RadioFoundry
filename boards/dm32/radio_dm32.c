@@ -519,6 +519,18 @@ static void dmr_disarm(void)
 #if CONFIG_APRS_AFSK
 static bool afsk_tx_route(bool on);
 static void aprs_listen_route(bool on);
+#if CONFIG_APRS_RX_AGC && !defined(BOARD_VOLUME_HEADER)
+static bool aprs_rx_gain(uint8_t attenuation)
+{
+	if (attenuation == HAL_AFSK_GAIN_RELEASE) {
+		return fd6818_rx_level(&fd, attenuation);
+	}
+	if (mode != RADIO_MODE_FM || asleep || transmitting || rf_b || !aprs_listen) {
+		return false;
+	}
+	return fd6818_rx_level(&fd, attenuation);
+}
+#endif
 
 // PCM amplitude per AFSK level step: 50 (nominal) = 450, about 3.2 kHz peak. The tones go out with the microphone on
 // the DMR path (afsk_tx_route), where they come out much hotter than with it on the FM path, with mark about 4 dB
@@ -529,6 +541,9 @@ static void aprs_listen_route(bool on);
 static const hrc_afsk_board_t afsk_board = {
 	.tx_route = afsk_tx_route, .listen = aprs_listen_route, .amp_per_level = BOARD_AFSK_AMP_PER_LEVEL,
 	.tap_level = 99,	// SDR bench: 1 kHz at 13800 gave 870 Hz rms
+#if CONFIG_APRS_RX_AGC && !defined(BOARD_VOLUME_HEADER)
+	.rx_gain = aprs_rx_gain,
+#endif
 };
 #endif
 

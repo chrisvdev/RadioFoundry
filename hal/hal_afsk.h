@@ -19,6 +19,9 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "config.h"
+
+#define HAL_AFSK_GAIN_RELEASE	255u
 
 // A board's receive rate, checked against the build's AFSK_RATE_MAX (Makefile; a board.mk may raise it), which sizes
 // the demodulator: a faster rate fails the build here, not the receiver's start on the radio
@@ -61,6 +64,12 @@ typedef struct {
 	// The receive audio doesn't follow the squelch (the board holds it open while the path runs): the squelch needs no
 	// APRS hold (RADIO_SQL_CLOSE_POLLS_APRS) and closes as on any channel
 	bool rx_ungated;
+#if CONFIG_APRS_RX_AGC
+	// Optional overload protection, radio task: 0 saves/restores the original level and acquires ownership;
+	// 1 and 2 select increasing attenuation, RELEASE restores and relinquishes it. Never boost above baseline.
+	// False means unavailable or failed readback. Call RELEASE after a failed change too, before rx_stop/retune.
+	bool (*rx_gain)(uint8_t attenuation);
+#endif
 } hal_afsk_t;
 
 #endif
