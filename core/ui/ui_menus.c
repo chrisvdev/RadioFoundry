@@ -2176,7 +2176,8 @@ uint8_t ui_menus_zones_moved(ui_frame_t *stack, uint8_t sp, uint32_t from, uint3
 // Phone keypad: in ABC / abc, 2-9 cycle their letters, the digit, then the letters in the other case (ABC: A B C 2 a b
 // c); 1 cycles punctuation and 0 a space, 0 and a few signs (+, 0 and a few signs where * is the space). The same key
 // within 1 s takes the next one, another key or the pause moves on. In 123 a digit types itself, as a held digit does
-// in any mode. # cycles ABC -> 123 -> abc. BACK deletes the last character and leaves once the field is empty, without
+// in any mode. Names and messages start in abc; callsigns and TLE lines in ABC. # cycles ABC -> 123 -> abc.
+// BACK deletes the last character and leaves once the field is empty, without
 // a change (the phone convention; the one exception to P4, principles 4); * or Left delete too (* types a space where
 // board.text_star_space says so; held, it still deletes). OK keeps. Without a
 // keypad Up / Down step the last character (down past the space deletes it), OK adds one and long OK keeps
@@ -2194,6 +2195,7 @@ static uint8_t text_idx;
 static uint32_t text_ms;
 enum { TEXT_UPPER, TEXT_DIGITS, TEXT_LOWER, TEXT_MODES };	// the order # cycles through
 static uint8_t text_mode;
+static bool text_lower_initial;
 #if CONFIG_SATELLITE_TLE
 static uint8_t satellite_text_line;
 #endif
@@ -2204,10 +2206,11 @@ enum { TEXT_NAME, TEXT_MESSAGE, TEXT_CALLSIGN,
 	TEXT_PREFIXES };
 static uint8_t text_prefix;
 
-static void text_open(char *target, uint8_t max, uint8_t screen)
+static void text_open(char *target, uint8_t max, uint8_t screen, bool lower_initial)
 {
 	text_target = target;
 	text_done = NULL;
+	text_lower_initial = lower_initial;
 	text_buf = screen == SCR_MESSAGE_TEXT ? message_buffer : text_name_buf;
 #if CONFIG_SATELLITE_TLE
 	if (screen == SCR_SATELLITE_TEXT)
@@ -2237,26 +2240,26 @@ static void message_text_kept(void)
 static void ui_text_open_message(bool aprs)
 {
 	message_buffer[0] = '\0';
-	text_open(message_buffer, aprs ? APRS_MSG_TEXT_MAX : UI_MSG_TEXT_MAX, SCR_MESSAGE_TEXT);
+	text_open(message_buffer, aprs ? APRS_MSG_TEXT_MAX : UI_MSG_TEXT_MAX, SCR_MESSAGE_TEXT, true);
 	text_done = message_text_kept;
 }
 #endif
 
 #if CONFIG_CHANNEL_EDIT
-static void ui_text_open(char *target, uint8_t max) { text_open(target, max, SCR_TEXT); }
+static void ui_text_open(char *target, uint8_t max) { text_open(target, max, SCR_TEXT, true); }
 #endif
 #if CONFIG_CHANNEL_EDIT
 void ui_menus_text(char *target, uint8_t max, void (*done)(void))
 {
-	text_open(target, max, SCR_TEXT);
+	text_open(target, max, SCR_TEXT, true);
 	text_done = done;
 }
 #endif
 #if UI_BT
-void ui_menus_text_from(const char *start, uint8_t max, void (*done)(void))
+void ui_menus_text_from(const char *start, uint8_t max, bool lower_initial, void (*done)(void))
 {
 	str_copy(text_name_buf, sizeof text_name_buf, start);
-	text_open(text_name_buf, max, SCR_TEXT);	// typed in place: no buffer of the caller's
+	text_open(text_name_buf, max, SCR_TEXT, lower_initial);	// typed in place: no buffer of the caller's
 	text_done = done;
 }
 
@@ -2269,12 +2272,12 @@ const char *ui_menus_text_kept(void)
 void ui_menus_satellite_text(char *target, uint8_t line, void (*done)(void))
 {
 	satellite_text_line = line;
-	text_open(target, SATELLITE_TLE_LINE_LENGTH, SCR_SATELLITE_TEXT);
+	text_open(target, SATELLITE_TLE_LINE_LENGTH, SCR_SATELLITE_TEXT, false);
 	text_done = done;
 }
 #endif
 #if CONFIG_APRS_AFSK
-static void ui_text_open_to(char *target, uint8_t max) { text_open(target, max, SCR_APRS_TO); }
+static void ui_text_open_to(char *target, uint8_t max) { text_open(target, max, SCR_APRS_TO, false); }
 #endif
 
 static void text_enter(void)
@@ -2284,7 +2287,7 @@ static void text_enter(void)
 	text_buf[text_max] = 0;
 	text_len = (uint8_t)strlen(text_buf);
 	text_key = -1;
-	text_mode = TEXT_UPPER;
+	text_mode = text_lower_initial ? TEXT_LOWER : TEXT_UPPER;
 }
 
 static char text_case(char c)
@@ -5251,11 +5254,17 @@ static void dmr_id_select(uint16_t i, bool hold)
 	ui_svc_name_get(my_names[i], my_text);
 	my_text_row = (uint8_t)i;
 	my_text_serial = codeplug_serial() - 1u;	// shown from the codeplug until it is kept
-	ui_text_open(my_text, my_names[i] == UI_NAME_RADIO ? CODEPLUG_RADIO_NAME_LEN :
+	text_open(my_text, my_names[i] == UI_NAME_RADIO ? CODEPLUG_RADIO_NAME_LEN :
 #if CONFIG_YSF
 		     my_names[i] == UI_NAME_YSF_CALL ? YSF_CP_CALL_LEN :
 #endif
-		     CODEPLUG_NAME_LEN);
+		     CODEPLUG_NAME_LEN, SCR_TEXT,
+#if CONFIG_YSF
+		     my_names[i] != UI_NAME_YSF_CALL
+#else
+		     true
+#endif
+	);
 	text_done = my_text_kept;
 #else
 	ui_toast(TR(WHY_TYPING_NOT_IN_BUILD, "Typing: not in this build"));

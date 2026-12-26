@@ -460,7 +460,7 @@ static const flow_t flows[] = {
 	{ "6 custom message opens editor", "", "5 6 3 ctx 3 down down down down ok",
 	  "screen=message-text", 10, false },
 	{ "6 custom message sends typed text", "", "5 6 3 ctx 3 down down down down ok 4 4 wait:1100 4 4 4 ok",
-	  "sent=1 text=HI screen=home", 16, false },
+	  "sent=1 text=hi screen=home", 16, false },
 #if CONFIG_LANG_ES
 	{ "6 preset sends in selected language", "ok 7 2 up ok down ok long:back", "5 6 3 ctx 3 down ok",
 	  "sent=1 text=En_camino", 7, false },
@@ -858,17 +858,18 @@ static const flow_t flows[] = {
 	  "1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7",
 	  "screen=message-text shows=47/143 hides=12345678901234567890123456789012345678901234567", 47, false },
 	// Back deletes in text entry, and leaves once the field is empty (principles 4's one exception)
-	{ "21 Back deletes in text entry", "ok 5 ok ok 4 6", "back", "screen=text shows=COUNTY_DMRG", 1, false },
+	{ "21 Back deletes in text entry", "ok 5 ok ok 4 6", "back", "screen=text shows=COUNTY_DMRg", 1, false },
 	{ "21 Back on an empty name leaves", "ok 5 ok ok", "back back back back back back back back back back back",
 	  "screen=channel", 11, false },
-	// Text entry (ui.md 2.1): * deletes, multi-tap letters move on with another key, # cycles ABC -> 123 -> abc
+	// Text entry (ui.md 2.1): * deletes, multi-tap letters move on with another key, # cycles abc -> ABC -> 123
 	{ "21 * deletes the name", "ok 5 ok ok", "quick quick quick quick quick quick quick quick quick quick long:7", "showsraw=7_ screen=text", 11, false },
-	{ "21 a name by multi-tap", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "9 2 2 2 7 7 7 2", "showsraw=WCRA_", 8, false },
-	{ "21 # to digits", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "ctx 3 1 3", "showsraw=313_", 4, false },
-	{ "21 # twice to lower case", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "ctx ctx 4 4 4", "showsraw=i_", 5, false },
-	{ "21 more presses: digit, then lower case", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "2 2 2 2 2", "showsraw=a_", 5, false },
+	{ "21 a name by multi-tap", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "9 2 2 2 7 7 7 2", "showsraw=wcra_", 8, false },
+	{ "21 # twice to digits", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "ctx ctx 3 1 3", "showsraw=313_", 5, false },
+	{ "21 # to upper case", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "ctx 4 4 4", "showsraw=I_", 4, false },
+	{ "21 more presses: digit, then upper case", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "2 2 2 2 2", "showsraw=A_", 5, false },
+	{ "21 # three times returns to lower case", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "ctx ctx ctx 2", "showsraw=a_", 4, false },
 	{ "21 1 cycles punctuation", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "1 1 1 1", "showsraw=,_", 4, false },
-	{ "21 a slow * deletes, no key lock", "ok 5 ok ok 4 6", "long:quick", "shows=COUNTY_DMRG locked=0", 1, false },
+	{ "21 a slow * deletes, no key lock", "ok 5 ok ok 4 6", "long:quick", "shows=COUNTY_DMRg locked=0", 1, false },
 	{ "21 a held digit types itself", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "long:7", "showsraw=7_", 1, false },
 	{ "22 new from current settings, saved", "", "ok 5 up up up ok long:ok",
 	  "writes=1 toast=Saved_as_channel_41", 7, true },
@@ -1124,6 +1125,8 @@ static const flow_t flows[] = {
 	// docs/spec/ysf.md 6), and on About
 	{ "S My radio shows the YSF callsign", "ok 7 0 ok", "down down down down", "screen=dmr-id focus=YSF_callsign shows=N0CALL", 4, false },
 	{ "S YSF callsign opens text entry", "ok 7 0 ok down down down down", "ok", "screen=text", 1, false },
+	{ "S YSF callsign starts in capitals", "ok 7 0 ok down down down down ok", "2",
+	  "screen=text showsraw=A_", 1, false },
 	{ "S YSF callsign typed and saved", "ok 7 0 ok down down down down ok", "2 ok",
 	  "screen=dmr-id toast=Saved writes=1 focus=YSF_callsign hides=N0CALL", 2, true },
 	{ "S My radio shows the YSF radio ID", "ok 7 0 ok", "down down down down down", "screen=dmr-id focus=YSF_RID shows=K7Q2Z", 5, false },
@@ -1163,6 +1166,10 @@ static const flow_t flows[] = {
 	  "screen=bluetooth focus=Forget_all_devices", 1, false },
 	{ "S Bluetooth Forget all: Yes", "bt:on ok 7 6 up up ok down down down down down ok", "down ok",
 	  "toast=All_devices_forgotten screen=bluetooth", 2, false },
+	{ "S Bluetooth name starts in lowercase", "bt:on ok 7 6 up up ok", "down down down down down down ok",
+	  "screen=text shows=abc", 7, false },
+	{ "S Bluetooth PIN keeps its original mode", "bt:on ok 7 6 up up ok", "down down down down down down down ok",
+	  "screen=text shows=ABC", 8, false },
 	// A device the user didn't pair links: the question comes up by itself; Pair keeps it, Back refuses it
 	{ "S Bluetooth asks about a device", "bt:ask", "wait:1500", "screen=bluetooth-ask shows=Stranger shows=Don't_pair",
 	  0, false },
@@ -1191,8 +1198,8 @@ static const flow_t flows[] = {
 	{ "S ARS server: past the last ID is refused", "ok 7 6 up ok", "1 6 7 7 6 4 1 6", "toast=IDs_go_up", 8, false },
 	// My radio's names (the codeplug's radio name and boot lines): OK types the row's text, OK saves it
 	{ "S radio name opens text entry", "ok 7 0 ok", "down ok", "screen=text", 2, false },
-	{ "S radio name typed and saved", "ok 7 0 ok down ok", "2 ok", "screen=dmr-id toast=Saved writes=1 shows=Q0TESTA", 2, true },
-	{ "S boot line 2 typed and saved", "ok 7 0 ok down down down ok", "2 ok", "screen=dmr-id toast=Saved writes=1 shows=Jamie_ThompsonA", 2,
+	{ "S radio name typed and saved", "ok 7 0 ok down ok", "2 ok", "screen=dmr-id toast=Saved writes=1 shows=Q0TESTa", 2, true },
+	{ "S boot line 2 typed and saved", "ok 7 0 ok down down down ok", "2 ok", "screen=dmr-id toast=Saved writes=1 shows=Jamie_Thompsona", 2,
 	  true },
 	{ "S digits on a name row type no ID", "ok 7 0 ok down", "3 1",
 	  "screen=dmr-id focus=Radio_name toast=No_item_with_that_number", 2, false },
@@ -1448,6 +1455,7 @@ static const flow_t flows[] = {
 	{ "A station Message fills its callsign", "ok 6 8 up up up ok ok", "ok", "screen=compose shows=Q4WABC-15", 1, false },
 	{ "A new APRS message appears independently of DMR format", "", "ok 2", "shows=New_APRS_message", 2, false },
 	{ "A new APRS message opens its composer", "ok 2", "ok", "screen=compose shows=To_callsign", 1, false },
+	{ "A APRS recipient starts in capitals", "ok 2 ok", "ok 2", "screen=aprs-to showsraw=A_", 2, false },
 	{ "A new APRS message needs our callsign", "aprs:nocall ok 2", "", "hides=New_APRS_message", 0, false },
 	{ "A received APRS message opens in Messages", "aprs:message ok 2", "ok", "screen=message shows=Hello_APRS", 1, false },
 	{ "A received APRS message replies over APRS", "aprs:message ok 2 ok", "ok", "sent=1 aprs_to=Q4WAB-9 text=OK", 1, false },
@@ -1557,7 +1565,7 @@ static const flow_t flows[] = {
 	{ "25 remove from zone", "ok 4 ctx ctx", ZC_REMOVE_KEY, "screen=zone writes=1 toast=Removed_from_Local", 1, true },
 	{ "26 copy the zone in use", "", "ok 4 ctx up up up up ok 2",
 	  "screen=zones count=6 writes=1 toast=Copied_as_Local_repeater_2", 9, true },
-	{ "26 rename a zone", "ok 4 ctx up up up up ok 1", "back 2 ok", "screen=zoneedit writes=1 toast=Renamed shows=repeaterA",
+	{ "26 rename a zone", "ok 4 ctx up up up up ok 1", "back 2 ok", "screen=zoneedit writes=1 toast=Renamed shows=repeatera",
 	  3, true },
 	{ "26 delete asks first, No focused", "ok 4 ctx up up up up ok", ZO_DELETE_KEY, "screen=zonedel focus=No writes=0", 1, false },
 	{ "26 delete: No keeps it", "ok 4 ctx up up up up ok " ZO_DELETE_KEY, "ok", "screen=zoneedit writes=0", 1, false },
@@ -1575,7 +1583,7 @@ static const flow_t flows[] = {
 	// Zones > Create New Zone (the last row): named, written empty, then focused on Zones; OK opens it
 	{ "26 new zone: the last row of Zones", "ok 4", "down down down", "screen=zones focus=Create_New_Zone", 3, false },
 	{ "26 new zone: named, then focused on Zones", "", "ok 4 down down down ok 2 ok",
-	  "screen=zones writes=1 toast=Added_A focus=A count=6", 8, true },
+	  "screen=zones writes=1 toast=Added_a focus=a count=6", 8, true },
 	{ "26 new zone: an empty name makes none", "ok 4 down down down ok", "back", "screen=zones writes=0", 1, false },
 	{ "26 new zone: its list adds channels", "ok 4 down down down ok 2 ok", "ctx", "screen=zone shows=A count=2 focus=Add_channel", 1, false },
 	// Another task's zone delete (an import, through the same storage job) with a zone's screens open
@@ -1625,7 +1633,7 @@ static const flow_t flows[] = {
 	{ "C a new contact needs a name", "ok 1 ok", "down ok 9 9 9 ok long:ok", "toast=Give_it_a_name_first writes=0", 7,
 	  false },
 	{ "27 a contact made in Contacts", "", "ok 1 ok ok 2 ok down ok 9 9 9 ok long:ok",
-	  "screen=contacts writes=1 toast=Saved_contact_A", 13, true },
+	  "screen=contacts writes=1 toast=Saved_contact_a", 13, true },
 	{ "C Contacts lists the new contact", "ok 1 ok ok 2 ok down ok 9 9 9 ok long:ok", "9 9 9",
 	  "screen=contacts shows=TG_999", 3, true },
 	// A caller who isn't a contact: Save as contact is item 7 of the actions, and they show In contacts after
@@ -2000,7 +2008,7 @@ static const flow_t flows_nl[] = {
 static const flow_t flows_ss[] = {
 	{ "T 0 starts at +", "ok 5 ok ok back back back back back back back back back back", "0", "showsraw=+_ screen=text", 1, false },
 	{ "T 0 twice is 0", "ok 5 ok ok back back back back back back back back back back", "0 0", "showsraw=0_", 2, false },
-	{ "T held * deletes", "ok 5 ok ok 4 6", "long:quick", "shows=COUNTY_DMRG screen=text", 1, false },
+	{ "T held * deletes", "ok 5 ok ok 4 6", "long:quick", "shows=COUNTY_DMRg screen=text", 1, false },
 };
 #if CONFIG_YSF
 // A display whose dual watch panes have a third row: a YSF caller's distance, when the second has no room for it

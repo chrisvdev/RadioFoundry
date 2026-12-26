@@ -297,14 +297,15 @@ instead of OK pressed once per step. The rows shown follow the copy's mode, so a
   talk target and talkaround from the radio's settings. Copy here shows no NAC, RAN or Rate row: the copy takes its
   source's tag, and they are changed on the copy afterwards.
 
-Text entry supports both keypad conventions radios use: more presses of the same key (2: A B C 2 a b c) and `#` for
+Text entry supports both keypad conventions radios use: more presses of the same key (2: a b c 2 A B C) and `#` for
 the input mode, with BACK to delete (and to leave once the field is empty). In ABC and abc, keys 2-9 cycle their
 letters, the digit, then the letters in the other case; 1 cycles `. - / , ' & ( ) @ _ ! ? 1`, 0 a space, 0, `+ # *`.
 The same key again within 1 s takes the next character; another key or the pause moves on. The title shows the mode
 ("Name ABC"). The text wraps over the lines above the hint, with the count of characters typed and the field's
 limit ("12/16") at the bottom right on a line of its own. Once the text fills those lines, it scrolls so the cursor
 stays on the last one. In 123 a digit types itself, and a held digit types itself in any mode (principles 3).
-CONTEXT (`#`) cycles ABC → 123 → abc (ABC first). BACK deletes the last character and, on an empty field, leaves
+CONTEXT (`#`) cycles ABC → 123 → abc. Names and messages start in abc; callsigns and satellite TLE lines start in ABC.
+BACK deletes the last character and, on an empty field, leaves
 without changing the name (the phone convention, the one exception to P4); QUICK (`*`) and Left delete too, and in
 text entry QUICK doesn't open quick settings. A board whose keypad prints the space on `*` and `+` on 0 (the AnyTone
 keypads, `board.text_star_space`) makes QUICK type a space (held, it still deletes) and 0 start at `+`: `+`, 0,

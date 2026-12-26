@@ -171,12 +171,13 @@ save or discard your changes first.
 ### Text entry
 
 It works like a phone keypad. Keys **2** to **9** type their letters, then the digit, then the letters in the other
-case: press **2** once for A, twice for B, four times for 2, five times for a. Press the same key again within a
+case: press **2** once for a, twice for b, four times for 2, five times for A. Press the same key again within a
 second for the next character; another key, or a pause, moves on. **1** types punctuation (`. - / , ' & ( ) @ _ ! ?`
 and 1), **0** a space, 0, `+`, `#` and `*`. The title shows the mode.
 
-**#** switches the mode: ABC (capitals, the start), then 123 (each key types its digit), then abc (lower case), then
-back to ABC. Holding a digit key types the digit in any mode. **Back** deletes the last character (**\*** does too;
+Names and messages start in abc (lowercase); callsigns and satellite TLE lines start in ABC (capitals). **#** switches
+the mode in the order abc, ABC, 123 (each key types its digit), then back to abc. Holding a digit key types the digit
+in any mode. **Back** deletes the last character (**\*** does too;
 on a radio whose microphone uses **\*** as the space bar it types a space and holding it deletes, and **0** starts at
 `+` (`+`, 0, `#`, `*`): [radio notes](23-radios.md)).
 **OK** keeps the name. To leave without changing it, press **Back** until the field is empty and once more. Names hold

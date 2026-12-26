@@ -89,7 +89,7 @@ typedef struct {
 #if UI_BT
 // Type a name starting from start (at most max bytes, and the name entry's limit of CODEPLUG_NAME_LEN); done once
 // the text is kept, and reads it with ui_menus_text_kept (ui_menus.c)
-void ui_menus_text_from(const char *start, uint8_t max, void (*done)(void));
+void ui_menus_text_from(const char *start, uint8_t max, bool lower_initial, void (*done)(void));
 const char *ui_menus_text_kept(void);
 // After bt_tick: the pairing question up or down (ui_bt.c); true when it changed the screen
 bool ui_bt_tick(void);
