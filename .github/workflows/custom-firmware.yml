@@ -47,13 +47,15 @@ jobs:
           BOARD: ${{ steps.board.outputs.id }}
         run: |
           set -euo pipefail
-          $RUN make BOARD="$BOARD" BUILD=build/custom-ci -j2 2>&1 | tee "$RUNNER_TEMP/firmware-build.log"
+          $RUN make BOARD="$BOARD" BUILD=build/custom-ci CONFIG_APRS_RX_AGC=y CONFIG_APRS_RX_DIAG=y \
+            CONFIG_APRS_RX_EXPERIMENT=y -j2 2>&1 | tee "$RUNNER_TEMP/firmware-build.log"
           if grep -iE '(^|[[:space:]])warning:' "$RUNNER_TEMP/firmware-build.log"; then
             echo "::error::Firmware build produced warnings"
             exit 1
           fi
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(cut -d' ' -f1 build/custom-ci/version)" = "$(git rev-parse --short=8 "$GITHUB_SHA")"
+          strings "build/custom-ci/rfoundry_${BOARD}.bin" | grep -F 'aprs.rx_experiment_mask=' > /dev/null
       - name: Package and verify the image
         env:
           RUN: ${{ steps.toolchain.outputs.run }}
@@ -61,7 +63,8 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="custom-${GITHUB_SHA:0:8}"
-          $RUN python3 tools/release.py --board "$BOARD" --version "$VERSION" \
+          $RUN env CONFIG_APRS_RX_AGC=y CONFIG_APRS_RX_DIAG=y CONFIG_APRS_RX_EXPERIMENT=y \
+            python3 tools/release.py --board "$BOARD" --version "$VERSION" \
             --bin "build/custom-ci/rfoundry_${BOARD}.bin" --git "$GITHUB_SHA" --out dist
           python3 - "$VERSION" <<'PY'
           import hashlib
@@ -73,9 +76,12 @@ jobs:
           root = pathlib.Path("dist")
           manifest = json.loads((root / f"rfoundry-{os.environ['BOARD']}-{sys.argv[1]}.json").read_text())
           image = (root / manifest["image"]["file"]).read_bytes()
+          required = {"APRS_RX_AGC", "APRS_RX_DIAG", "APRS_RX_EXPERIMENT"}
           if (manifest["board"] != os.environ["BOARD"] or manifest["git_full"] != os.environ["GITHUB_SHA"]
                   or manifest["codec"]["included"] is not False
-                  or manifest["image"]["sha256"] != hashlib.sha256(image).hexdigest()):
+                  or manifest["image"]["sha256"] != hashlib.sha256(image).hexdigest()
+                  or not required.issubset(manifest["features"].split(","))
+                  or required.intersection(manifest["off"].split(","))):
               raise SystemExit("The firmware manifest does not match the image or commit")
           PY
       - name: Include license notices
@@ -139,6 +145,9 @@ jobs:
           printf "ChrisVDev's Custom, an unofficial fork of RadioFoundry. Built from commit %s.\n\n" "$GITHUB_SHA"
           cat dist/RELEASE_NOTES.md
           cat <<'NOTICES'
+
+          Experimental APRS receive overload protection and digital gain are enabled at startup. They have not been
+          proven to improve reception in the field. No alternative APRS receive filter is included.
 
           This image does not include the AMBE codec. Use the web installer with your own firmware build and preserve
           or supply a supported codec. The factory update mode can erase the existing codec.
